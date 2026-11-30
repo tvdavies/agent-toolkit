@@ -482,6 +482,61 @@ PH_STATE_ROOT="$rs" python3 "$lib/slots.py" rm --env production --file "$rs/lear
 jq -e '.slots == []' "$rs/learned.json" >/dev/null || fail "slot rm"
 unset FAKE_LOG FAKE_COUNTS
 
+# Own port-forwards. ph_port_forward logs each forward to a pod with this kubectl's
+# user agent; alerts.sh skips a KubePodPortForwardToDataNamespace instance only when
+# its pod and user agent match a logged forward and it starts within the hour after
+# it. Anyone else's forward (another pod, user agent or time) and the bulk alert raise.
+abin="$state/abin"; ainfra="$state/ainfra"; ast="$state/astate"
+mkdir -p "$abin" "$ainfra/generated/production"; : >"$ainfra/generated/production/kubeconfig"
+cat >"$abin/kubectl" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+  *" version --client -o json "*) echo '{"clientVersion":{"gitVersion":"v1.37.2","gitCommit":"c50e5395f1ae2d4a2c05f28fdcc38c0916cc1a32","platform":"linux/amd64"}}' ;;
+  *" version "*) exit 0 ;;
+  *) exit 1 ;;
+esac
+SH
+cat >"$abin/curl" <<SH
+#!/usr/bin/env bash
+cat "\$FAKE_AM"
+SH
+chmod +x "$abin/kubectl" "$abin/curl"
+ua='kubectl/v1.37.2 (linux/amd64) kubernetes/c50e539'
+# The log is written by ph_port_forward's recorder; a malformed line and a day-old entry are dropped.
+mkdir -p "$ast/production"
+printf '%s\n' 'not json' "{\"at\":$(( $(date -u +%s) - 90000 )),\"ns\":\"app\",\"pod\":\"old\",\"ua\":\"x\"}" >"$ast/production/port-forwards.jsonl"
+PATH="$abin:$PATH" PH_STATE_DIR="$ast/production" bash -c ". '$lib/common.sh'; ph_pf_record app app-deployment-aaa-1"
+jq -se --arg ua "$ua" 'length == 1 and (.[0] | .ns == "app" and .pod == "app-deployment-aaa-1" and .ua == $ua and (.at | type) == "number")' \
+  "$ast/production/port-forwards.jsonl" >/dev/null || fail "port-forward log: $(cat "$ast/production/port-forwards.jsonl")"
+now="$(jq -r .at "$ast/production/port-forwards.jsonl")"
+iso() { date -u -d "@$(( now + $1 ))" +%FT%T.123456789Z; }
+pf() { jq -nc --arg pod "$1" --arg ua "$2" --arg s "$3" --arg scope "${4:-}" '{labels: ({alertname: "KubePodPortForwardToDataNamespace",
+  severity: "warning", user: "admin", target_namespace: "app", pod: $pod, source_ip: "195.201.175.42", user_agent: $ua}
+  + (if $scope != "" then {scope: $scope} else {} end)), startsAt: $s, annotations: {summary: "admin port-forwarded to app/\($pod)"}}'; }
+alerts() { PATH="$abin:$PATH" PH_INFRA_DIR="$ainfra" PH_STATE_ROOT="$ast" PH_AM_URL=http://am.invalid PH_VM_URL=http://vm.invalid \
+  FAKE_AM="$1" "$here/../scripts/checks/alerts.sh" --raw --window 15m; }
+{ pf app-deployment-aaa-1 "$ua" "$(iso 50)"                                         # ours: skipped
+  pf app-deployment-aaa-1 'kubectl/v1.35.0 (linux/amd64) kubernetes/6645204' "$(iso 50)"  # someone else, same pod and time
+  pf app-deployment-bbb-2 "$ua" "$(iso 50)"                                         # another pod
+  pf app-deployment-aaa-1 "$ua" "$(iso 7200)"                                       # same pod two hours later
+  pf app-deployment-aaa-1 "$ua" "$(iso 50)" bulk                                    # the bulk alert
+  jq -nc --arg s "$(iso 0)" '{labels: {alertname: "KubePodCrashLooping", severity: "warning", namespace: "app"}, startsAt: $s, annotations: {}}'
+} | jq -sc . >"$state/am-mixed.json"
+a="$(alerts "$state/am-mixed.json")"
+jq -e '([.data.firing[] | select(.name == "KubePodPortForwardToDataNamespace")] | length) == 4
+  and ([.data.firing[] | select(.name == "KubePodCrashLooping")] | length) == 1
+  and (.data.own_port_forwards | length) == 1 and .data.own_port_forwards[0].pod == "app/app-deployment-aaa-1"
+  and any(.notes[]; startswith("skipped KubePodPortForwardToDataNamespace: prod-health'\''s own port-forward to app/app-deployment-aaa-1"))' \
+  <<<"$a" >/dev/null || fail "own port-forward should be the only one skipped: $(jq -c '{firing: .data.firing, own: .data.own_port_forwards, notes}' <<<"$a")"
+# Only our own forward is firing: no alert key at all.
+pf app-deployment-aaa-1 "$ua" "$(iso 50)" | jq -sc . >"$state/am-own.json"
+a="$(alerts "$state/am-own.json")"
+jq -e '.data.presence == [] and .data.firing == [] and .status == "ok"' <<<"$a" >/dev/null || fail "own forward alone should raise nothing: $a"
+# Without the log, the same alert raises.
+rm "$ast/production/port-forwards.jsonl"
+a="$(alerts "$state/am-own.json")"
+jq -e '[.data.presence[].key] == ["alert:KubePodPortForwardToDataNamespace|cluster"]' <<<"$a" >/dev/null || fail "no log, should raise: $a"
+
 # Normalisation.
 [ "$(python3 "$lib/normalise.py" route /lsq3oanefp/w/my-public-app)" = "/:org/w/:id" ] || fail "public app route"
 [ "$(python3 "$lib/normalise.py" route '/api/public/workflow-session?sessionId=1')" = "/api/public/workflow-session" ] || fail "query string"

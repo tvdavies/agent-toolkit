@@ -5,6 +5,12 @@
 # --end in the past read the ALERTS series from VictoriaMetrics instead.
 # Any firing critical alert is a finding; other alerts are findings only when the
 # baseline has not seen them before.
+# A live KubePodPortForwardToDataNamespace instance that is prod-health's own
+# port-forward (the 6-hourly org-names refresh to an app pod) is skipped and
+# listed in the notes: its pod and kubectl user agent must match an entry in
+# $PH_STATE_DIR/port-forwards.jsonl, which ph_port_forward writes, and it must
+# start between 2 minutes before that forward and PH_OWN_PF_SLACK_S (default 1h)
+# after it. The hour covers the audit log's rotation replaying the line.
 set -uo pipefail
 . "$(dirname "$0")/../lib/common.sh"
 [[ " $* " == *" -h "* || " $* " == *" --help "* ]] && { ph_usage "$0"; exit 0; }
@@ -16,6 +22,28 @@ IGNORE='^(Watchdog|InfoInhibitor)$'
 if [ "$PH_LIVE" = 1 ] && ph_ensure_am; then
   raw="$(curl -fsS --max-time 15 "$PH_AM_URL/api/v2/alerts?active=true&silenced=false&inhibited=false" 2>/dev/null)" \
     || ph_bail "Alertmanager API unreachable"
+  pflog="$PH_STATE_DIR/port-forwards.jsonl"
+  if [ -s "$pflog" ]; then
+    marks="$(jq -cR 'fromjson? | select(type == "object")' "$pflog" | jq -sc .)"
+    split="$(jq -c --argjson m "${marks:-[]}" --argjson after "${PH_OWN_PF_SLACK_S:-3600}" '
+      def at: try (.startsAt | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch null;
+      def mark: . as $a | $a.labels as $l | (
+        if $l.alertname == "KubePodPortForwardToDataNamespace" and ($l.scope // "") == "" and ($a | at) != null then
+          first($m[] | select(.ns == $l.target_namespace and .pod == $l.pod and (.ua // "") != "" and .ua == $l.user_agent
+            and ($a | at) >= .at - 120 and ($a | at) <= .at + $after))
+        else empty end) // null;
+      reduce .[] as $a ({own: [], rest: []}; ($a | mark) as $k
+        | if $k == null then .rest += [$a] else .own += [{pod: "\($k.ns)/\($k.pod)", since: $a.startsAt, forwarded: ($k.at | todate)}] end)' \
+      <<<"$raw" 2>/dev/null)"
+    if [ -n "$split" ]; then
+      raw="$(jq -c .rest <<<"$split")"
+      own="$(jq -c .own <<<"$split")"
+      [ "$(jq length <<<"$own")" = 0 ] || ph_data own_port_forwards "$own"
+      while read -r o; do
+        [ -n "$o" ] && ph_note "skipped KubePodPortForwardToDataNamespace: prod-health's own port-forward to $o"
+      done < <(jq -r '.[] | "\(.pod) at \(.forwarded) (alert since \(.since))"' <<<"$own")
+    fi
+  fi
   alerts="$(echo "$raw" | jq -c '[.[] | {name: .labels.alertname, sev: (.labels.severity // "none"), ns: (.labels.namespace // ""),
       since: .startsAt, summary: ((.annotations.summary // .annotations.description // "")[0:160])}]')"
   src=alertmanager

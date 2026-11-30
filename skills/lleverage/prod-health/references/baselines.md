@@ -3,7 +3,9 @@
 One JSON file per environment: `~/.local/state/prod-health/<env>/baseline.json`.
 The same directory (mode 700) also holds `last.json`, the last full report, which
 `accept` reads. It also holds `org-names.json`, an org id to name and short name
-cache with a six-hour TTL.
+cache with a six-hour TTL, and `port-forwards.jsonl`, the last day of prod-health's
+own port-forwards to pods (time, pod and kubectl user agent), which the `alerts`
+check uses to skip the kube-audit alert those forwards raise.
 
 ```json
 {

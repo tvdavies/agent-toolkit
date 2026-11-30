@@ -88,6 +88,7 @@ ph_port_forward() {
   local ns="$1" target="$2" rport="$3" lport log pid i
   lport="$(ph_free_port)" || return 1
   log="$PH_TMP/pf-$lport.log"
+  if [[ "$target" == pod/* ]]; then ph_pf_record "$ns" "${target#pod/}"; fi
   kubectl -n "$ns" port-forward --address 127.0.0.1 "$target" "$lport:$rport" >"$log" 2>&1 &
   pid=$!
   echo "$pid" >>"$PH_TMP/pf.pids"
@@ -97,6 +98,29 @@ ph_port_forward() {
     sleep 0.5; : "$i"
   done
   return 1
+}
+
+# Port-forwards to a pod are logged, before kubectl starts, to
+# $PH_STATE_DIR/port-forwards.jsonl: {at, ns, pod, ua}, where ua is the user agent
+# this kubectl sends. The kube-audit alert KubePodPortForwardToDataNamespace fires
+# on them (the org-names refresh forwards to an app pod every 6h), and alerts.sh
+# uses this log to tell our own forwards from anyone else's. Entries older than a
+# day are dropped. Never fails the forward.
+ph_pf_record() {
+  local ns="$1" pod="$2" f ua
+  [ -n "${PH_STATE_DIR:-}" ] || return 0
+  mkdir -p "$PH_STATE_DIR" 2>/dev/null || return 0
+  f="$PH_STATE_DIR/port-forwards.jsonl"
+  ua="$(kubectl version --client -o json 2>/dev/null | jq -r '.clientVersion // empty
+    | "kubectl/\(.gitVersion) (\(.platform)) kubernetes/\(.gitCommit[0:7])"' 2>/dev/null)" || ua=""
+  (
+    flock -w 5 9 || exit 0
+    { [ -s "$f" ] && cat "$f"; jq -nc --argjson at "$(date -u +%s)" --arg ns "$ns" --arg pod "$pod" --arg ua "$ua" \
+        '{at: $at, ns: $ns, pod: $pod, ua: $ua}'; } \
+      | jq -cR --argjson cut "$(( $(date -u +%s) - 86400 ))" 'fromjson? | select((.at? // 0) >= $cut)' >"$f.tmp" 2>/dev/null \
+      && mv "$f.tmp" "$f"
+  ) 9>>"$f.lock" 2>/dev/null
+  return 0
 }
 
 # Shared endpoints. Call the ph_ensure_* functions in the main shell (not inside
