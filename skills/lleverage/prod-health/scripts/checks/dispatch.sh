@@ -12,7 +12,7 @@ set -uo pipefail
 [[ " $* " == *" -h "* || " $* " == *" --help "* ]] && { ph_usage "$0"; exit 0; }
 ph_parse_common "$@"
 ph_result_init dispatch
-ph_have_kube || ph_bail "kubectl cannot reach the $PH_ENV cluster"
+ph_have_kube || ph_bail "$(ph_kube_why)"
 
 S="to_timestamp($PH_START_S)"; E="to_timestamp($PH_END_S)"
 sql="SELECT 'failed', coalesce(failure_code, '?'), environment, count(*), count(DISTINCT organisation_id)

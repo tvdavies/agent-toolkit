@@ -1,7 +1,7 @@
 ---
 name: deploy-freeze
 description: Pause (freeze) and resume Lleverage production or staging deployments at the Argo CD level, optionally scheduling the automatic unfreeze, and push a single urgent fix through during a freeze. Use when asked to "freeze deploys", "pause deployments", "stop deploying to prod until X", "unfreeze", "resume deploys", "is there a deploy freeze" or for a demo, incident or release window.
-compatibility: Requires bash, jq, kubectl, systemd user services (for --until) and the infrastructure repo's generated kubeconfigs (INFRA_DIR, default ~/dev/lleverage-ai/infrastructure).
+compatibility: Requires bash, jq, kubectl with kubelogin, systemd user services (for --until) and Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default ~/.kube/sal-oidc.yaml; context LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc). Never the static admin kubeconfig.
 metadata:
   author: tvd
   version: 1.0.0
@@ -47,9 +47,23 @@ deploy-freeze.sh resume                                           # also cancels
 deploy-freeze.sh sync production-<service>                        # one-off sync for an urgent fix
 ```
 
+Cluster access is Sal's Dex OIDC kubeconfig, signed in as tom@lleverage.ai on the
+Dex client `kubernetes-tom-sal`: `LLEVERAGE_KUBECONFIG` (default
+`~/.kube/sal-oidc.yaml`) and `LLEVERAGE_KUBE_CONTEXT` (default
+`lleverage-bm-<env>-oidc`; a literal `<env>` becomes `production` or `staging`).
+The static admin kubeconfigs are break-glass only (using one pages people,
+[LLE-20676](https://linear.app/lleverage/issue/LLE-20676)) and the script never
+falls back to them. Every command first runs `kubectl auth whoami` with stdin
+closed and a 20-second timeout. If the kubeconfig or context is missing it says
+what to set up; if the OIDC session needs re-seeding it stops with
+`error: the Dex OIDC session for <env> needs re-seeding by Tom: …` and kubelogin's
+sign-in URL. Report that to Tom; don't sign in yourself or switch kubeconfig.
+
 `--until` creates a transient systemd user timer `deploy-freeze-resume-<env>`
 on this machine (linger is enabled, so it runs without a login session). It does
-not survive a reboot or machine shutdown. Logs:
+not survive a reboot or machine shutdown. The timer reuses the same kubeconfig
+and context; if the OIDC session has lapsed by then, the resume fails with the
+re-seed message in its log, so the step 3 status check matters. Logs:
 `journalctl --user -u deploy-freeze-resume-production`.
 
 ## Procedure

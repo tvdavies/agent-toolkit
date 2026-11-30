@@ -72,10 +72,21 @@ Or use `op run` with secret references in an env file or environment:
 
 ```bash
 d=$(mktemp -d) && chmod 700 "$d"
-( . ~/.config/op/agent.env && op document get "Kubernetes admin kubeconfig (staging)" --vault "Infra operators" --out-file "$d/kubeconfig" )
-KUBECONFIG="$d/kubeconfig" kubectl get nodes
+( . ~/.config/op/agent.env && op document get "<document name>" --vault "<vault>" --out-file "$d/file" )
+some-command --config "$d/file"
 rm -rf "$d"
 ```
+
+**The Kubernetes admin kubeconfigs are break-glass only.** "Kubernetes admin
+kubeconfig (staging)" and "(production)" in the "Infra operators" vault, like
+`infrastructure/generated/<env>/kubeconfig`, are the shared static `admin`
+credential: using one pages people
+([LLE-20676](https://linear.app/lleverage/issue/LLE-20676)). Don't fetch them for
+routine kubectl, Loki or checks. Sal's cluster access is its Dex OIDC kubeconfig,
+`~/.kube/sal-oidc.yaml` (context `lleverage-bm-<env>-oidc`, signed in as
+tom@lleverage.ai), which the prod-health and deploy-freeze skills use. If that
+session needs re-seeding, tell Tom rather than reaching for an admin kubeconfig.
+Use one only when Tom explicitly asks for break-glass access.
 
 Do not save these files into repositories or long-lived paths. If one must persist for the session, tell the user where it is and remove it at the end.
 

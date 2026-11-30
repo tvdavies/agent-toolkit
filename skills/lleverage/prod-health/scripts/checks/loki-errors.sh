@@ -13,7 +13,7 @@ LIMIT=5000
 set -- "${PH_ARGS[@]+"${PH_ARGS[@]}"}"
 while [ "$#" -gt 0 ]; do case "$1" in --limit) LIMIT="$2"; shift 2 ;; *) shift ;; esac; done
 ph_result_init loki-errors
-ph_ensure_loki || ph_bail "Loki port-forward failed (cluster unreachable?)"
+ph_ensure_loki || ph_bail "${PH_KUBE_ERROR:-Loki port-forward failed}"
 
 SEL='job="loki.source.kubernetes.pod_logs"'
 EXCL='namespace!~"loki|monitoring"'

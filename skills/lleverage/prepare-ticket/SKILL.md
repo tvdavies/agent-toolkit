@@ -1,7 +1,7 @@
 ---
 name: prepare-ticket
 description: Get one Linear ticket ready to pick up without starting it. Gathers context across Linear, Slack, PRs, code and production evidence, runs root-cause analysis for bugs, rewrites the ticket into a ready shape, and returns Ready, Needs decision or Blocked. Use when the user invokes /prepare-ticket with an issue ID, or asks to prepare, groom, refine, ready-up or do initial analysis on a ticket. Also used by /workstream and /sweep to get unready tickets ready.
-compatibility: Requires linear-cli, gh, jq and read access to the repository; production evidence uses the access in the prod-health-check-access memory.
+compatibility: Requires linear-cli, gh, jq and read access to the repository; production evidence uses Sal's Dex OIDC cluster access as in the prod-health skill's Cluster access section (never the static admin kubeconfig).
 disable-model-invocation: true
 metadata:
   author: tvd

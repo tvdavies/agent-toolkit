@@ -8,7 +8,6 @@
 # (with a fish-config fallback) and never printed or written to disk.
 
 PH_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PH_INFRA_DIR="${PH_INFRA_DIR:-$HOME/dev/lleverage-ai/infrastructure}"
 PH_STATE_ROOT="${PH_STATE_ROOT:-$HOME/.local/state/prod-health}"
 PH_GH_REPO="${PH_GH_REPO:-lleverage-ai/lleverage}"
 PH_GH_INFRA_REPO="${PH_GH_INFRA_REPO:-lleverage-ai/infrastructure}"
@@ -51,7 +50,7 @@ ph_parse_common() {
   # (kubectl, Alertmanager) are only meaningful then.
   PH_LIVE=0; [ $(( $(date -u +%s) - PH_END_S )) -lt 300 ] && PH_LIVE=1
   PH_STATE_DIR="$PH_STATE_ROOT/$PH_ENV"
-  export KUBECONFIG="$PH_INFRA_DIR/generated/$PH_ENV/kubeconfig"
+  ph_kube_init
   ph_tmp >/dev/null; ph_trap_cleanup
   export PH_ENV PH_WINDOW PH_WIN_S PH_END_S PH_START_S PH_END_ISO PH_START_ISO PH_LIVE PH_STATE_DIR
 }
@@ -63,9 +62,71 @@ ph_duration_s() {
   case "$u" in s) echo "$n" ;; m) echo $(( n * 60 )) ;; h) echo $(( n * 3600 )) ;; d) echo $(( n * 86400 )) ;; esac
 }
 
-ph_kubectl() { kubectl --request-timeout=20s "$@"; }
+# --- cluster access ----------------------------------------------------------
+# kubectl signs in to the clusters through Dex OIDC as tom@lleverage.ai on Sal's
+# own Dex client (kubernetes-tom-sal, refresh-token mode). The static admin
+# kubeconfigs (infrastructure/generated/<env>/kubeconfig) are break-glass only:
+# using one pages people (LLE-20676), so they are never a fallback here.
+#   LLEVERAGE_KUBECONFIG    the kubeconfig (default ~/.kube/sal-oidc.yaml)
+#   LLEVERAGE_KUBE_CONTEXT  its context; a literal <env> becomes production or
+#                           staging (default lleverage-bm-<env>-oidc)
+#   LLEVERAGE_KUBE_PREFLIGHT_TIMEOUT  seconds for the sign-in check (default 20)
+ph_kube_init() {
+  local ctx="${LLEVERAGE_KUBE_CONTEXT:-lleverage-bm-<env>-oidc}"
+  KUBECONFIG="${LLEVERAGE_KUBECONFIG:-$HOME/.kube/sal-oidc.yaml}"
+  PH_KUBE_CONTEXT="${ctx//<env>/$PH_ENV}"
+  export KUBECONFIG PH_KUBE_CONTEXT
+}
 
-ph_have_kube() { [ -r "$KUBECONFIG" ] && ph_kubectl version >/dev/null 2>&1; }
+# Every kubectl call names the context and never reads stdin, so kubelogin can't
+# sit waiting for an interactive sign-in.
+ph_kubectl() { timeout -k 5 90 kubectl --context "$PH_KUBE_CONTEXT" --request-timeout=20s "$@" </dev/null; }
+
+# ph_kube_preflight: can kubectl reach the PH_ENV cluster as the OIDC user? Sets
+# PH_KUBE_ERROR to a message saying what to fix when it can't. Read-only and
+# non-interactive: `kubectl auth whoami` with stdin closed and a short timeout. If
+# the cached OIDC tokens are gone or expired, kubelogin prints a sign-in URL and
+# waits; that is reported as needing Tom to re-seed the session, URL included.
+ph_kube_preflight() {
+  local cfg="$KUBECONFIG" ctx="$PH_KUBE_CONTEXT" tmo="${LLEVERAGE_KUBE_PREFLIGHT_TIMEOUT:-20}" err rc url
+  PH_KUBE_ERROR=""
+  if [ ! -r "$cfg" ]; then
+    PH_KUBE_ERROR="no OIDC kubeconfig at $cfg. Set up Sal's Dex OIDC kubeconfig there (context $ctx, Dex client kubernetes-tom-sal, signed in as tom@lleverage.ai) or point LLEVERAGE_KUBECONFIG at it. The static admin kubeconfig is break-glass only and is not used as a fallback."
+    return 1
+  fi
+  if ! kubectl config get-contexts "$ctx" </dev/null >/dev/null 2>&1; then
+    PH_KUBE_ERROR="context $ctx is not in $cfg. Add the $PH_ENV OIDC context (Dex client kubernetes-tom-sal) or set LLEVERAGE_KUBE_CONTEXT. The static admin kubeconfig is break-glass only and is not used as a fallback."
+    return 1
+  fi
+  err="$(timeout -k 5 "$tmo" kubectl --context "$ctx" --request-timeout="$(( tmo > 5 ? tmo - 5 : tmo ))s" auth whoami </dev/null 2>&1 >/dev/null)"; rc=$?
+  [ "$rc" = 0 ] && return 0
+  url="$(grep -iE 'browser|visit' <<<"$err" | grep -oE 'https?://[^[:space:]"<>]+' | head -n 1)"
+  if [ "$rc" = 124 ] || [ "$rc" = 137 ] || [ -n "$url" ] \
+     || grep -qiE 'invalid_grant|refresh.?token|token.*expired' <<<"$err"; then
+    PH_KUBE_ERROR="the Dex OIDC session for $PH_ENV needs re-seeding by Tom: kubelogin wants an interactive sign-in for context $ctx in $cfg${url:+ (sign-in URL: $url)}. Don't sign in or fall back to the static admin kubeconfig; ask Tom to re-seed it."
+  elif grep -qiE 'unauthori[sz]ed|must be logged in' <<<"$err"; then
+    PH_KUBE_ERROR="the $PH_ENV API server rejected the OIDC token for context $ctx in $cfg (Unauthorized): the session needs re-seeding by Tom, or the cluster doesn't accept Dex client kubernetes-tom-sal yet. Don't sign in or fall back to the static admin kubeconfig."
+  elif grep -qiE 'getting credentials|oidc-login|kubelogin|get-token' <<<"$err"; then
+    PH_KUBE_ERROR="the Dex OIDC sign-in for $PH_ENV failed (context $ctx in $cfg): $(tail -n 1 <<<"$err" | cut -c1-300). If Dex is up, the session probably needs re-seeding by Tom. Don't sign in or fall back to the static admin kubeconfig."
+  else
+    PH_KUBE_ERROR="kubectl can't reach the $PH_ENV cluster as context $ctx in $cfg: $(tail -n 1 <<<"$err" | cut -c1-300)"
+  fi
+  return 1
+}
+
+# ph_have_kube: the preflight, run once per environment and context. The result is
+# exported, so checks started by prod-health.sh reuse it instead of signing in again.
+ph_have_kube() {
+  if [ "${PH_KUBE_CHECKED:-}" != "$PH_ENV|$PH_KUBE_CONTEXT|$KUBECONFIG" ]; then
+    ph_kube_preflight
+    PH_KUBE_CHECKED="$PH_ENV|$PH_KUBE_CONTEXT|$KUBECONFIG"
+    export PH_KUBE_CHECKED PH_KUBE_ERROR
+  fi
+  [ -z "${PH_KUBE_ERROR:-}" ]
+}
+
+# Why the cluster is unavailable, for ph_bail and ph_unavailable.
+ph_kube_why() { echo "${PH_KUBE_ERROR:-kubectl cannot reach the $PH_ENV cluster}"; }
 
 ph_free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 
@@ -89,7 +150,7 @@ ph_port_forward() {
   lport="$(ph_free_port)" || return 1
   log="$PH_TMP/pf-$lport.log"
   if [[ "$target" == pod/* ]]; then ph_pf_record "$ns" "${target#pod/}"; fi
-  kubectl -n "$ns" port-forward --address 127.0.0.1 "$target" "$lport:$rport" >"$log" 2>&1 &
+  kubectl --context "$PH_KUBE_CONTEXT" -n "$ns" port-forward --address 127.0.0.1 "$target" "$lport:$rport" </dev/null >"$log" 2>&1 &
   pid=$!
   echo "$pid" >>"$PH_TMP/pf.pids"
   for i in $(seq 1 30); do

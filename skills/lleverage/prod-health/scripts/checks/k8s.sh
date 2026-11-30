@@ -13,7 +13,7 @@ ph_parse_common "$@"
 ph_result_init k8s
 
 CORE_NS='^(app|workflow-service|session-service|agent-service|credential-service|actions-gateway|integration-action-service|integration-service|data-service|knowledge-service|channels-service|nats|redis)$'
-ph_have_kube || ph_bail "kubectl cannot reach the $PH_ENV cluster (KUBECONFIG=$KUBECONFIG)"
+ph_have_kube || ph_bail "$(ph_kube_why)"
 
 # Pod name -> workload name (strip ReplicaSet hash and pod suffix).
 WL='def wl: sub("-[a-z0-9]{8,10}-[a-z0-9]{5}$"; "") | sub("-[a-z0-9]{5}$"; "") | sub("-[0-9a-f]{8}$"; "-*");'

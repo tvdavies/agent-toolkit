@@ -1,7 +1,7 @@
 ---
 name: root-cause
 description: Find the root cause of a reported problem in Lleverage and say whether it is a regression and from which change. Starts from a ticket, session or app URL, Slack thread, error message or screenshot; reproduces the exact symptom, attributes it by chronology, checks for existing fixes, and returns evidence-backed findings with fix options. Read-only. Use when asked "what's causing this", "is this a regression", "did we break this", "why is X happening", "investigate this bug" or "root-cause this".
-compatibility: Uses the agent-session-debugger, workflow-debugger, posthog-debugger and lleverage-browser-access skills, and the infrastructure repo's loki-logs skill, where relevant; prod access per the prod-health-check-access memory.
+compatibility: Uses the agent-session-debugger, workflow-debugger, posthog-debugger and lleverage-browser-access skills, and the infrastructure repo's loki-logs skill, where relevant; cluster access through Sal's Dex OIDC kubeconfig as in the prod-health skill's Cluster access section (never the static admin kubeconfig).
 metadata:
   author: tvd
   version: 1.0.0

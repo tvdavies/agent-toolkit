@@ -190,7 +190,8 @@ Do not report idle until each of these steps has found nothing:
 1. Re-run the queue script. Also check the team's Triage and recently reassigned
    tickets, which arrive mid-run.
 2. For every `blocked` or "needs staff/staging" ticket, check the blocker live.
-   Agents have the staging kubeconfig (writable for tests), read-only prod Loki and
+   Agents have staging through Sal's OIDC kubeconfig (writable for tests; see the
+   prod-health skill's Cluster access), read-only prod Loki and
    the session DB, and Snyk. Retry access that failed earlier.
 3. Run `prepare-ticket` subagents on the highest-value unready tickets, up to the
    investigator capacity.

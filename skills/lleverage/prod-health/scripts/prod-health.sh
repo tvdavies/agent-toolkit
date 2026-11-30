@@ -9,7 +9,12 @@
 #   --no-baseline report absolute findings only (no comparison)
 #   --results     print the raw check results (JSONL) instead of a report
 #   --extra FILE  bash snippet sourced after the report; it can use $LOKI (logcli
-#                 base command with --since), $KUBECONFIG and $WIN (text mode only)
+#                 base command with --since), $KUBECONFIG, $PH_KUBE_CONTEXT (pass it
+#                 to kubectl as --context) and $WIN (text mode only)
+# Cluster access: Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default
+# ~/.kube/sal-oidc.yaml; LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc),
+# never the static admin one. When it can't sign in, the cluster sources are
+# unavailable and the reason (such as the OIDC session needing re-seeding) is printed.
 #   --state FILE  mark each finding new, escalated, reraise or unchanged against
 #                 earlier runs that used the same file (shared by every cadence)
 #   --watch       for unattended watchers: compact JSON findings {key, severity
@@ -61,6 +66,8 @@ if ph_have_kube; then
   ph_ensure_vm || true
   [ "$PH_LIVE" = 1 ] && { ph_ensure_am || true; }
   ph_org_names >/dev/null 2>&1 || true
+else
+  echo "prod-health: $PH_KUBE_ERROR" >&2
 fi
 
 out="$(ph_tmp)/results"; mkdir -p "$out"
