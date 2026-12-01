@@ -19,7 +19,10 @@ High). Severity uses Linear's priority names: Urgent, High, Medium, Low.
   attribute it with the candidate deploys.
 - Programme-specific metrics (latencies, cache rates) go in
   `$WS_DIR/health-extra.sh`, passed with `--extra`.
-- Access details are in the memory note `prod-health-check-access`.
+- Cluster access is Sal's Dex OIDC kubeconfig (`~/.kube/sal-oidc.yaml`, context
+  `lleverage-bm-<env>-oidc`), described in the prod-health skill's **Cluster
+  access** section. The static admin kubeconfig is break-glass only; if the OIDC
+  session needs re-seeding, report it to Tom instead of switching kubeconfig.
 
 ## Smoke tests: test what users touch
 

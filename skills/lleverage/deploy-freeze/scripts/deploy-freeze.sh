@@ -11,10 +11,17 @@
 # Patching Applications directly does not work: the ApplicationSet controller
 # reverts them. The ApplicationSets themselves are applied by hand (kubectl),
 # not by Argo, so a patch on them sticks until the next manual apply.
+#
+# Cluster access is Sal's Dex OIDC kubeconfig, signed in as tom@lleverage.ai on
+# Dex client kubernetes-tom-sal. The static admin kubeconfigs
+# (infrastructure/generated/<env>/kubeconfig) are break-glass only and page people
+# when used (LLE-20676), so they are never a fallback.
 set -euo pipefail
 
 SELF=$(realpath "$0")
-INFRA_DIR=${INFRA_DIR:-$HOME/dev/lleverage-ai/infrastructure}
+KCFG=${LLEVERAGE_KUBECONFIG:-$HOME/.kube/sal-oidc.yaml}
+CTX_TEMPLATE=${LLEVERAGE_KUBE_CONTEXT:-lleverage-bm-<env>-oidc}
+PREFLIGHT_TIMEOUT=${LLEVERAGE_KUBE_PREFLIGHT_TIMEOUT:-20}
 ANN=lleverage.ai/deploy-freeze-automated
 ANN_REASON=lleverage.ai/deploy-freeze-reason
 ANN_UNTIL=lleverage.ai/deploy-freeze-until
@@ -32,13 +39,41 @@ Commands:
   resume                     Restore the saved auto-sync policy and cancel any scheduled resume
   sync <application>         One-off sync of a single app during a freeze (urgent fixes)
 
-Env: INFRA_DIR (default ~/dev/lleverage-ai/infrastructure) for generated/<env>/kubeconfig.
+Env (cluster access through Sal's Dex OIDC kubeconfig; no static admin fallback):
+  LLEVERAGE_KUBECONFIG    kubeconfig (default ~/.kube/sal-oidc.yaml)
+  LLEVERAGE_KUBE_CONTEXT  context; <env> becomes production or staging
+                          (default lleverage-bm-<env>-oidc)
+If the OIDC session needs re-seeding, it stops with kubelogin's sign-in URL
+instead of waiting for a sign-in.
 EOF
 }
 
 die() { echo "error: $*" >&2; exit 1; }
 
+# kube_preflight: prove kubectl can sign in as the OIDC user, without waiting for
+# an interactive sign-in (stdin closed, short timeout). Dies saying what to fix.
+kube_preflight() {
+  local err rc url
+  [ -r "$KUBECONFIG" ] || die "no OIDC kubeconfig at $KUBECONFIG. Set up Sal's Dex OIDC kubeconfig there (context $CTX, Dex client kubernetes-tom-sal, signed in as tom@lleverage.ai) or point LLEVERAGE_KUBECONFIG at it. The static admin kubeconfig is break-glass only and is not used as a fallback."
+  kubectl config get-contexts "$CTX" </dev/null >/dev/null 2>&1 \
+    || die "context $CTX is not in $KUBECONFIG. Add the $ENV OIDC context (Dex client kubernetes-tom-sal) or set LLEVERAGE_KUBE_CONTEXT. The static admin kubeconfig is break-glass only and is not used as a fallback."
+  rc=0; err=$(timeout -k 5 "$PREFLIGHT_TIMEOUT" kubectl --context "$CTX" \
+    --request-timeout="$(( PREFLIGHT_TIMEOUT > 5 ? PREFLIGHT_TIMEOUT - 5 : PREFLIGHT_TIMEOUT ))s" auth whoami </dev/null 2>&1 >/dev/null) || rc=$?
+  [ "$rc" = 0 ] && return 0
+  url=$(grep -iE 'browser|visit' <<<"$err" | grep -oE 'https?://[^[:space:]"<>]+' | head -n 1) || true
+  if [ "$rc" = 124 ] || [ "$rc" = 137 ] || [ -n "$url" ] \
+     || grep -qiE 'invalid_grant|refresh.?token|token.*expired' <<<"$err"; then
+    die "the Dex OIDC session for $ENV needs re-seeding by Tom: kubelogin wants an interactive sign-in for context $CTX in $KUBECONFIG${url:+ (sign-in URL: $url)}. Don't sign in or fall back to the static admin kubeconfig; ask Tom to re-seed it."
+  elif grep -qiE 'unauthori[sz]ed|must be logged in' <<<"$err"; then
+    die "the $ENV API server rejected the OIDC token for context $CTX in $KUBECONFIG (Unauthorized): the session needs re-seeding by Tom, or the cluster doesn't accept Dex client kubernetes-tom-sal yet. Don't sign in or fall back to the static admin kubeconfig."
+  elif grep -qiE 'getting credentials|oidc-login|kubelogin|get-token' <<<"$err"; then
+    die "the Dex OIDC sign-in for $ENV failed (context $CTX in $KUBECONFIG): $(tail -n 1 <<<"$err" | cut -c1-300). If Dex is up, the session probably needs re-seeding by Tom. Don't sign in or fall back to the static admin kubeconfig."
+  fi
+  die "kubectl can't reach the $ENV cluster as context $CTX in $KUBECONFIG: $(tail -n 1 <<<"$err" | cut -c1-300)"
+}
+
 CMD=${1:-}; [ -n "$CMD" ] || { usage; exit 1; }; shift
+case "$CMD" in -h|--help|help) usage; exit 0 ;; esac
 UNTIL="" REASON="" APP=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -53,9 +88,10 @@ while [ $# -gt 0 ]; do
 done
 case "$ENV" in production|staging) ;; *) die "--env must be production or staging" ;; esac
 
-export KUBECONFIG=${KUBECONFIG_OVERRIDE:-$INFRA_DIR/generated/$ENV/kubeconfig}
-[ -f "$KUBECONFIG" ] || die "kubeconfig not found: $KUBECONFIG"
-K() { kubectl -n argocd "$@"; }
+export KUBECONFIG=$KCFG
+CTX=${CTX_TEMPLATE//<env>/$ENV}
+kube_preflight
+K() { kubectl --context "$CTX" --request-timeout=30s -n argocd "$@" </dev/null; }
 UNIT=deploy-freeze-resume-$ENV
 
 appsets() { K get applicationsets -o json; }
@@ -87,7 +123,7 @@ schedule_resume() {
   systemctl --user stop "$UNIT.timer" 2>/dev/null || true
   systemd-run --user --unit="$UNIT" --on-calendar="$(date -d "@$epoch" '+%F %T')" \
     --timer-property=AccuracySec=1s \
-    --setenv=PATH="$PATH" --setenv=INFRA_DIR="$INFRA_DIR" \
+    --setenv=PATH="$PATH" --setenv=LLEVERAGE_KUBECONFIG="$KUBECONFIG" --setenv=LLEVERAGE_KUBE_CONTEXT="$CTX" \
     "$SELF" resume --env "$ENV" --from-timer >/dev/null
   echo "Resume scheduled for $(date -d "@$epoch" '+%F %T %Z') (systemd user unit $UNIT; logs: journalctl --user -u $UNIT)"
 }
@@ -145,7 +181,7 @@ sync_app() {
   K get application "$APP" >/dev/null || die "application $APP not found"
   K patch application "$APP" --type merge -p \
     '{"operation":{"initiatedBy":{"username":"deploy-freeze"},"sync":{"syncStrategy":{"hook":{}}}}}' >/dev/null
-  echo "Sync requested for $APP. Watch: kubectl -n argocd get application $APP -w"
+  echo "Sync requested for $APP. Watch: kubectl --kubeconfig $KUBECONFIG --context $CTX -n argocd get application $APP -w"
 }
 
 case "$CMD" in

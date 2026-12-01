@@ -95,7 +95,7 @@ if ph_have_kube; then
     ph_data argo_out_of_sync "$(echo "$apps" | jq -c '[.items[] | select(.status.sync.status != "Synced") | .metadata.name]')"
   fi
 else
-  ph_unavailable "kubectl cannot reach the $PH_ENV cluster; rollouts and Argo skipped"
+  ph_unavailable "$(ph_kube_why); rollouts and Argo skipped"
 fi
 
 # --- Cloud Build deploy builds on recent main commits ----------------------------------

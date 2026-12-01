@@ -16,7 +16,7 @@ set -uo pipefail
 [[ " $* " == *" -h "* || " $* " == *" --help "* ]] && { ph_usage "$0"; exit 0; }
 ph_parse_common "$@"
 ph_result_init alerts
-ph_have_kube || ph_bail "kubectl cannot reach the $PH_ENV cluster"
+ph_have_kube || ph_bail "$(ph_kube_why)"
 
 IGNORE='^(Watchdog|InfoInhibitor)$'
 if [ "$PH_LIVE" = 1 ] && ph_ensure_am; then

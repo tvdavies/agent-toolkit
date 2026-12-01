@@ -29,6 +29,11 @@
 # --max-series series (default 50) are printed; --raw prints Loki's or VM's JSON instead.
 # --dry-run checks the query and prints the request without contacting the cluster.
 #
+# Cluster access is Sal's Dex OIDC kubeconfig: LLEVERAGE_KUBECONFIG (default
+# ~/.kube/sal-oidc.yaml) and LLEVERAGE_KUBE_CONTEXT (default lleverage-bm-<env>-oidc).
+# There is no fallback to the static admin kubeconfig. If the OIDC session needs
+# re-seeding, it says so (with kubelogin's sign-in URL) and exits 1 without waiting.
+#
 # Exit status: 0 ran (or dry run passed), 3 refused, 2 usage error, 1 the query failed.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -102,12 +107,14 @@ if [ "$dry" = 1 ]; then
   exit 0
 fi
 
-export KUBECONFIG="$PH_INFRA_DIR/generated/$PH_ENV/kubeconfig"
+ph_kube_init
 ph_tmp >/dev/null; ph_trap_cleanup
+case "$backend" in vm) have_url="${PH_VM_URL:-}" ;; *) have_url="${PH_LOKI_URL:-}" ;; esac
+[ -n "$have_url" ] || ph_have_kube || { echo "query.sh: $PH_KUBE_ERROR" >&2; exit 1; }
 if [ "$backend" = vm ]; then
-  ph_ensure_vm || ph_die "can't reach VictoriaMetrics in $PH_ENV (kubeconfig $KUBECONFIG)"; url="$PH_VM_URL"
+  ph_ensure_vm || ph_die "can't reach VictoriaMetrics in $PH_ENV (context $PH_KUBE_CONTEXT in $KUBECONFIG)"; url="$PH_VM_URL"
 else
-  ph_ensure_loki || ph_die "can't reach Loki in $PH_ENV (kubeconfig $KUBECONFIG)"; url="$PH_LOKI_URL"
+  ph_ensure_loki || ph_die "can't reach Loki in $PH_ENV (context $PH_KUBE_CONTEXT in $KUBECONFIG)"; url="$PH_LOKI_URL"
 fi
 
 out="$PH_TMP/result.json"

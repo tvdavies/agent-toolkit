@@ -1,7 +1,7 @@
 ---
 name: prod-health
 description: Read-only health sweep of Lleverage production or staging across Kubernetes, Alertmanager, Loki errors, HTTP 4xx/5xx, workflow failures (ClickHouse), Sentry, PostHog browser exceptions, recent deploys and workflow dispatches, compared against a stored baseline, with each anomaly tied to the deploys and PRs in the window. Then grades severity and responds - stop merging and alert Tom, file a deduplicated Linear bug, or update the baseline. Use periodically during yolo, sweep or workstream runs, after a merge burst or deploy, or when asked "is prod healthy", "check prod", "health check", "anything broken", "did we break anything" or "prod-health".
-compatibility: Requires bash, jq, python3, curl, kubectl with the infrastructure repo's generated kubeconfigs, psql, and gh. Optional credentials - CLAUDE_CH_USERNAME/CLAUDE_CH_PASSWORD (ClickHouse), POSTHOG_PERSONAL_API_KEY, a Sentry token in ~/.sentryclirc. Uses the workstream skill's followup.sh for Linear tickets.
+compatibility: Requires bash, jq, python3, curl, kubectl with kubelogin and Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default ~/.kube/sal-oidc.yaml; context LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc; never the static admin kubeconfig), psql, and gh. Optional credentials - CLAUDE_CH_USERNAME/CLAUDE_CH_PASSWORD (ClickHouse), POSTHOG_PERSONAL_API_KEY, a Sentry token in ~/.sentryclirc. Uses the workstream skill's followup.sh for Linear tickets.
 metadata:
   author: tvd
   version: 1.0.0
@@ -35,6 +35,29 @@ Scripts live in `scripts/` (run any with `--help`):
 - `query.sh vm|loki '<query>'` is the only way to run an ad-hoc VictoriaMetrics
   or Loki query. It opens its own port-forward and refuses query shapes that can
   OOM-kill production. See **Ad-hoc queries** below.
+
+## Cluster access
+
+kubectl, and with it every port-forward to Loki, VictoriaMetrics, Alertmanager
+and the app database, signs in through Dex OIDC as tom@lleverage.ai on Sal's own
+Dex client `kubernetes-tom-sal` (refresh-token mode):
+
+- `LLEVERAGE_KUBECONFIG`: the kubeconfig, default `~/.kube/sal-oidc.yaml`.
+- `LLEVERAGE_KUBE_CONTEXT`: the context, default `lleverage-bm-<env>-oidc`. A
+  literal `<env>` in it becomes `production` or `staging`.
+
+The static admin kubeconfigs (`infrastructure/generated/<env>/kubeconfig`, and
+the ones in 1Password) are break-glass only: using one pages people
+([LLE-20676](https://linear.app/lleverage/issue/LLE-20676)). The scripts never
+fall back to them, and neither should you.
+
+Before touching the cluster the scripts run `kubectl auth whoami` with stdin
+closed and a 20-second timeout. A missing kubeconfig or context, or an OIDC
+session that kubelogin can't refresh, makes the cluster sources `unavailable`
+(and `query.sh` exit 1) with a message saying what to set up. When the message
+says **the Dex OIDC session for <env> needs re-seeding by Tom**, stop using the
+cluster and report it with the sign-in URL it gives. Don't run the sign-in
+yourself and don't switch kubeconfig.
 
 ## When to run
 

@@ -5,6 +5,9 @@ here="$(cd "$(dirname "$0")" && pwd)"; lib="$here/../scripts/lib"
 state="$(mktemp -d)"; trap 'rm -rf "$state"' EXIT
 mkdir -p "$state/production"; cp "$here/fixtures/baseline.json" "$state/production/baseline.json"
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# Checks that reach the cluster use a stubbed kubectl and this placeholder OIDC kubeconfig.
+export LLEVERAGE_KUBECONFIG="$state/sal-oidc.yaml"; : >"$LLEVERAGE_KUBECONFIG"
+unset LLEVERAGE_KUBE_CONTEXT PH_KUBE_CHECKED PH_KUBE_ERROR
 
 report="$(PH_STATE_ROOT="$state" python3 "$lib/assess.py" --env production --json "$here/fixtures/results.jsonl")"
 keys="$(jq -r '.findings[].key' <<<"$report")"
@@ -220,7 +223,7 @@ jq -e '.series[] | select(.key == "posthog.pageviews") | .rules == ["drop"] and 
 # k8s live pods: a pod that a rolling update is draining fails readiness on purpose
 # and is skipped; one still present >5m after its grace period is stuck-terminating;
 # an ordinary pod not ready for >5m is still k8s.notready.
-kbin="$state/kbin"; mkdir -p "$kbin" "$state/infra/generated/production"; : >"$state/infra/generated/production/kubeconfig"
+kbin="$state/kbin"; mkdir -p "$kbin"
 now="$(date -u +%s)"; at() { date -u -d "@$(( now + $1 ))" +%FT%TZ; }
 pod() {  # pod NS NAME READY_SINCE_S [DELETION_S GRACE_S]
   jq -nc --arg ns "$1" --arg name "$2" --arg created "$(at -7200)" --arg since "$(at "$3")" \
@@ -245,7 +248,7 @@ pod() {  # pod NS NAME READY_SINCE_S [DELETION_S GRACE_S]
 cat >"$kbin/kubectl" <<'SH'
 #!/usr/bin/env bash
 case " $* " in
-  *" version "*) exit 0 ;;
+  *" config get-contexts lleverage-bm-production-oidc "*|*" --context lleverage-bm-production-oidc "*" auth whoami "*) exit 0 ;;
   *" get pods "*) cat "$FAKE_PODS" ;;
   *" get deploy "*) if [ -n "${FAKE_DEPS:-}" ]; then cat "$FAKE_DEPS"; else echo '{"items":[]}'; fi ;;
   *" get rollouts"*) echo '{"items":[]}' ;;
@@ -253,7 +256,7 @@ case " $* " in
 esac
 SH
 chmod +x "$kbin/kubectl"
-k="$(PATH="$kbin:$PATH" PH_INFRA_DIR="$state/infra" FAKE_PODS="$state/pods.json" "$here/../scripts/checks/k8s.sh" --raw --window 30m)"
+k="$(PATH="$kbin:$PATH" FAKE_PODS="$state/pods.json" "$here/../scripts/checks/k8s.sh" --raw --window 30m)"
 kk="$(jq -r '[.findings[].key] | sort | join(" ")' <<<"$k")"
 [ "$kk" = "k8s.notready:credential-service/credential-service-deployment k8s.stuck-terminating:org-*/workflow-deployment" ] \
   || fail "k8s terminating pods: expected notready for credential-service and stuck-terminating for org-bbbb only; got: $kk"
@@ -295,7 +298,7 @@ dep() {  # dep NS NAME WANT PODS UPDATED AVAIL REASON PROGRESSED_S AVAILABLE AVA
   dep data-service data-service-deployment 2 2 2 1 NewReplicaSetAvailable -7200 False -1500
 } | jq -sc '{items: .}' >"$state/deps.json"
 echo '{"items":[]}' >"$state/nopods.json"
-k="$(PATH="$kbin:$PATH" PH_INFRA_DIR="$state/infra" FAKE_PODS="$state/nopods.json" FAKE_DEPS="$state/deps.json" "$here/../scripts/checks/k8s.sh" --raw --window 30m)"
+k="$(PATH="$kbin:$PATH" FAKE_PODS="$state/nopods.json" FAKE_DEPS="$state/deps.json" "$here/../scripts/checks/k8s.sh" --raw --window 30m)"
 kk="$(jq -r '[.findings[] | "\(.key)=\(.hint)"] | sort | join(" ")' <<<"$k")"
 [ "$kk" = "k8s.replicas-unavailable:data-service/data-service-deployment=high k8s.rollout-stuck:workflow-service/workflow-service-deployment=urgent" ] \
   || fail "k8s deployments: expected only the stalled rollout (urgent) and the sustained shortfall (high); got: $kk"
@@ -351,7 +354,7 @@ done
 # workflow-service search_provider_unavailable 503 warns, app outbound Outlook 500s) and
 # makes no route key; real requests to / still do. Real 5xx (Hubble by service, request
 # logs and access lines with a path) still raise. Loki, VictoriaMetrics and kubectl are stubbed.
-hbin="$state/hbin"; infra="$state/infra"; mkdir -p "$hbin" "$infra/generated/production"; : >"$infra/generated/production/kubeconfig"
+hbin="$state/hbin"; mkdir -p "$hbin"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$hbin/kubectl"
 cat >"$hbin/curl" <<SH
 #!/usr/bin/env bash
@@ -366,7 +369,7 @@ case "\$q" in
 esac
 SH
 chmod +x "$hbin/kubectl" "$hbin/curl"
-http="$(PATH="$hbin:$PATH" PH_INFRA_DIR="$infra" PH_STATE_ROOT="$state" PH_LOKI_URL=http://loki.invalid PH_VM_URL=http://vm.invalid \
+http="$(PATH="$hbin:$PATH" PH_STATE_ROOT="$state" PH_LOKI_URL=http://loki.invalid PH_VM_URL=http://vm.invalid \
   "$here/../scripts/checks/http.sh" --raw --window 2h --end 2026-10-11T20:20:00Z)"
 hk="$(jq -r '.series[] | "\(.key)=\(.count)"' <<<"$http" | sort | tr '\n' ' ')"
 [ "$hk" = 'http.route:actions-gateway|POST /|400=2 http.route:app|POST /api/public/workflow-session|401=12 http.route:credential-service|GET /|404=52 http.route:example-api|POST /|409=25 http.route:example-api|PUT /|409=21 http.route:gotenberg|POST /forms/chromium/convert/html|503=6 http.route:litellm|POST /v1/chat/completions|500=7 http.svc:app|502=115 http.svc:workflow-service|500=110 ' ] \
@@ -486,11 +489,12 @@ unset FAKE_LOG FAKE_COUNTS
 # user agent; alerts.sh skips a KubePodPortForwardToDataNamespace instance only when
 # its pod and user agent match a logged forward and it starts within the hour after
 # it. Anyone else's forward (another pod, user agent or time) and the bulk alert raise.
-abin="$state/abin"; ainfra="$state/ainfra"; ast="$state/astate"
-mkdir -p "$abin" "$ainfra/generated/production"; : >"$ainfra/generated/production/kubeconfig"
+abin="$state/abin"; ast="$state/astate"
+mkdir -p "$abin"
 cat >"$abin/kubectl" <<'SH'
 #!/usr/bin/env bash
 case " $* " in
+  *" config get-contexts "*|*" auth whoami "*) exit 0 ;;
   *" version --client -o json "*) echo '{"clientVersion":{"gitVersion":"v1.37.2","gitCommit":"c50e5395f1ae2d4a2c05f28fdcc38c0916cc1a32","platform":"linux/amd64"}}' ;;
   *" version "*) exit 0 ;;
   *) exit 1 ;;
@@ -513,7 +517,7 @@ iso() { date -u -d "@$(( now + $1 ))" +%FT%T.123456789Z; }
 pf() { jq -nc --arg pod "$1" --arg ua "$2" --arg s "$3" --arg scope "${4:-}" '{labels: ({alertname: "KubePodPortForwardToDataNamespace",
   severity: "warning", user: "admin", target_namespace: "app", pod: $pod, source_ip: "195.201.175.42", user_agent: $ua}
   + (if $scope != "" then {scope: $scope} else {} end)), startsAt: $s, annotations: {summary: "admin port-forwarded to app/\($pod)"}}'; }
-alerts() { PATH="$abin:$PATH" PH_INFRA_DIR="$ainfra" PH_STATE_ROOT="$ast" PH_AM_URL=http://am.invalid PH_VM_URL=http://vm.invalid \
+alerts() { PATH="$abin:$PATH" PH_STATE_ROOT="$ast" PH_AM_URL=http://am.invalid PH_VM_URL=http://vm.invalid \
   FAKE_AM="$1" "$here/../scripts/checks/alerts.sh" --raw --window 15m; }
 { pf app-deployment-aaa-1 "$ua" "$(iso 50)"                                         # ours: skipped
   pf app-deployment-aaa-1 'kubectl/v1.35.0 (linux/amd64) kubernetes/6645204' "$(iso 50)"  # someone else, same pod and time
@@ -536,6 +540,62 @@ jq -e '.data.presence == [] and .data.firing == [] and .status == "ok"' <<<"$a" 
 rm "$ast/production/port-forwards.jsonl"
 a="$(alerts "$state/am-own.json")"
 jq -e '[.data.presence[].key] == ["alert:KubePodPortForwardToDataNamespace|cluster"]' <<<"$a" >/dev/null || fail "no log, should raise: $a"
+
+# Cluster access: Sal's OIDC kubeconfig only. A missing kubeconfig or context, or a
+# kubelogin waiting for an interactive sign-in, makes the cluster checks unavailable
+# with a message saying what to fix. Nothing falls back to the static admin kubeconfig.
+pbin="$state/pbin"; mkdir -p "$pbin"
+cat >"$pbin/kubectl" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE_KLOG"
+case " $* " in
+  *" config get-contexts "*) [ "${FAKE_CTX_MISSING:-}" = 1 ] && { echo "error: context not found" >&2; exit 1; }; exit 0 ;;
+  *" auth whoami "*)
+    case "${FAKE_WHOAMI:-ok}" in
+      ok) exit 0 ;;
+      # kubelogin's authcode flow with no cached tokens: prints the URL and waits.
+      wait) echo 'Please visit the following URL in your browser: http://localhost:8000' >&2; exec sleep 30 ;;
+      expired) echo 'error: get-token: could not refresh the token: oauth2: "invalid_grant" "Refresh token is invalid or has already been claimed"' >&2; exit 1 ;;
+      rejected) echo 'error: You must be logged in to the server (Unauthorized)' >&2; exit 1 ;;
+      down) echo 'Unable to connect to the server: dial tcp 10.0.0.1:6443: connect: connection refused' >&2; exit 1 ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$pbin/kubectl"
+export FAKE_KLOG="$state/kubectl.log"
+k8s_err() { PATH="$pbin:$PATH" LLEVERAGE_KUBE_PREFLIGHT_TIMEOUT=2 "$@" "$here/../scripts/checks/k8s.sh" --raw --window 30m | jq -r '.notes[0]'; }
+n="$(k8s_err env LLEVERAGE_KUBECONFIG="$state/nope.yaml")"
+[[ "$n" == "unavailable: no OIDC kubeconfig at $state/nope.yaml. Set up Sal's Dex OIDC kubeconfig there (context lleverage-bm-production-oidc,"* ]] \
+  || fail "missing kubeconfig message: $n"
+[ ! -e "$FAKE_KLOG" ] || fail "kubectl should not run without the kubeconfig: $(cat "$FAKE_KLOG")"
+n="$(k8s_err env FAKE_CTX_MISSING=1)"
+[[ "$n" == "unavailable: context lleverage-bm-production-oidc is not in $LLEVERAGE_KUBECONFIG. Add the production OIDC context"* ]] || fail "missing context message: $n"
+started="$(date +%s)"
+n="$(k8s_err env FAKE_WHOAMI=wait)"
+[ $(( $(date +%s) - started )) -lt 15 ] || fail "a waiting kubelogin should be cut off by the preflight timeout"
+[ "$n" = "unavailable: the Dex OIDC session for production needs re-seeding by Tom: kubelogin wants an interactive sign-in for context lleverage-bm-production-oidc in $LLEVERAGE_KUBECONFIG (sign-in URL: http://localhost:8000). Don't sign in or fall back to the static admin kubeconfig; ask Tom to re-seed it." ] \
+  || fail "re-seed message: $n"
+n="$(k8s_err env FAKE_WHOAMI=expired)"
+[[ "$n" == "unavailable: the Dex OIDC session for production needs re-seeding by Tom:"* ]] || fail "expired refresh token should need re-seeding: $n"
+n="$(k8s_err env FAKE_WHOAMI=rejected)"
+[[ "$n" == "unavailable: the production API server rejected the OIDC token"*"needs re-seeding by Tom, or the cluster doesn't accept Dex client kubernetes-tom-sal yet."* ]] \
+  || fail "a rejected token message: $n"
+n="$(k8s_err env FAKE_WHOAMI=down)"
+[[ "$n" == "unavailable: kubectl can't reach the production cluster as context lleverage-bm-production-oidc"*"connection refused" ]] \
+  || fail "unreachable cluster message: $n"
+# Staging gets its own context; LLEVERAGE_KUBE_CONTEXT overrides it, <env> filled in.
+: >"$FAKE_KLOG"
+PATH="$pbin:$PATH" "$here/../scripts/checks/k8s.sh" --raw --env staging --window 30m >/dev/null
+grep -q -- '--context lleverage-bm-staging-oidc .*auth whoami' "$FAKE_KLOG" || fail "staging should use lleverage-bm-staging-oidc: $(cat "$FAKE_KLOG")"
+: >"$FAKE_KLOG"
+PATH="$pbin:$PATH" LLEVERAGE_KUBE_CONTEXT='other-<env>' "$here/../scripts/checks/k8s.sh" --raw --env staging --window 30m >/dev/null
+grep -q -- '--context other-staging .*auth whoami' "$FAKE_KLOG" || fail "LLEVERAGE_KUBE_CONTEXT should fill in <env>: $(cat "$FAKE_KLOG")"
+! grep -q 'generated/' "$FAKE_KLOG" || fail "nothing should touch the static admin kubeconfig"
+# query.sh stops at once with the same message (exit 1), rather than waiting for a sign-in.
+set +e; qerr="$(PATH="$pbin:$PATH" LLEVERAGE_KUBE_PREFLIGHT_TIMEOUT=2 FAKE_WHOAMI=wait "$here/../scripts/query.sh" loki '{namespace="app"}' 2>&1 >/dev/null)"; rc=$?; set -e
+[ "$rc" = 1 ] && [[ "$qerr" == "query.sh: the Dex OIDC session for production needs re-seeding by Tom:"*"(sign-in URL: http://localhost:8000)"* ]] \
+  || fail "query.sh re-seed (rc=$rc): $qerr"
 
 # Normalisation.
 [ "$(python3 "$lib/normalise.py" route /lsq3oanefp/w/my-public-app)" = "/:org/w/:id" ] || fail "public app route"

@@ -43,10 +43,18 @@ tailscale --socket=/run/tailscale-llev/tailscaled.sock status
 
 ## Cluster credentials
 
-- Kubeconfigs are local sensitive artefacts and are expected at:
-  - `../infrastructure/generated/staging/kubeconfig`
-  - `../infrastructure/generated/production/kubeconfig`
-- `generated/` contents are not version-controlled. If missing/stale, ask the user for the latest generated bundle or retrieval workflow.
+- Use Sal's Dex OIDC kubeconfig, signed in as tom@lleverage.ai: `LLEVERAGE_KUBECONFIG` (default `~/.kube/sal-oidc.yaml`) with context `LLEVERAGE_KUBE_CONTEXT` (default `lleverage-bm-staging-oidc` or `lleverage-bm-production-oidc`). For example:
+
+```bash
+export KUBECONFIG="${LLEVERAGE_KUBECONFIG:-$HOME/.kube/sal-oidc.yaml}"
+timeout 20 kubectl --context lleverage-bm-production-oidc auth whoami </dev/null   # non-interactive sign-in check first
+kubectl config use-context lleverage-bm-production-oidc                         # the helper scripts use the current context
+```
+
+- Export `KUBECONFIG` like this before running the helper scripts below. When it is unset they default to `generated/<env>/kubeconfig`, the static admin kubeconfig. They also use the kubeconfig's current context, hence `use-context` (it changes only the local file's current context; the prod-health and deploy-freeze scripts always pass `--context`, so they aren't affected).
+
+- The static admin kubeconfigs (`../infrastructure/generated/<env>/kubeconfig` and the "Kubernetes admin kubeconfig" documents in 1Password) are break-glass only: using one pages people ([LLE-20676](https://linear.app/lleverage/issue/LLE-20676)). Don't use them, and don't fall back to them.
+- If `auth whoami` times out or prints a sign-in URL, the OIDC session needs re-seeding by Tom. Stop and report it with the URL; don't run the interactive sign-in yourself.
 - Do not commit `generated/`, `cluster.env`, kubeconfigs, talosconfigs, OpenBao init material, unseal keys, or service account keys.
 
 ## Helper scripts

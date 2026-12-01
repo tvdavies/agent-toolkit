@@ -16,7 +16,7 @@ set -uo pipefail
 [[ " $* " == *" -h "* || " $* " == *" --help "* ]] && { ph_usage "$0"; exit 0; }
 ph_parse_common "$@"
 ph_result_init http
-ph_have_kube || ph_bail "kubectl cannot reach the $PH_ENV cluster"
+ph_have_kube || ph_bail "$(ph_kube_why)"
 W="${PH_WIN_S}s"
 
 # --- Hubble: status by destination ------------------------------------------------

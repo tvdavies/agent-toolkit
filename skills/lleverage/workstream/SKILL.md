@@ -1,7 +1,7 @@
 ---
 name: workstream
 description: Autonomously drive one top-level Linear issue to done. Plans it, slices it into ready sub-issues, then delivers them through parallel yolo-ticket subagents with one PR watcher, staged rollout, prod health checks and disciplined follow-ups, until every descendant is done and verified. Use only when the user explicitly invokes /workstream with an issue ID, or explicitly asks to run a workstream or project on a named top-level issue. Grants the per-ticket merge authority of yolo-ticket for that issue's descendants only.
-compatibility: Requires git, GitHub CLI, jq, linear-cli, kubectl access per the prod-health-check-access memory, and the yolo-ticket, start-ticket, babysit-pr and prod-health skills.
+compatibility: Requires git, GitHub CLI, jq, linear-cli, kubectl access through Sal's Dex OIDC kubeconfig (the prod-health skill's Cluster access section; never the static admin kubeconfig), and the yolo-ticket, start-ticket, babysit-pr and prod-health skills.
 disable-model-invocation: true
 metadata:
   author: tvd

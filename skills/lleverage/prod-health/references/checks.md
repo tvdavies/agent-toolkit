@@ -5,9 +5,16 @@ Each result has a `status` (`ok`, `partial`, `unavailable`), absolute `findings`
 (problems whatever the baseline says), counted `series` (compared with the baseline
 by `lib/assess.py`), `notes`, and `data` (summary, deploys, image tags and so on).
 
-Access for both clusters uses
-`~/dev/lleverage-ai/infrastructure/generated/<env>/kubeconfig`. Port-forwards use
-free local ports and are killed on exit. Every HTTP call has a timeout.
+Access for both clusters uses Sal's Dex OIDC kubeconfig, `LLEVERAGE_KUBECONFIG`
+(default `~/.kube/sal-oidc.yaml`), with context `LLEVERAGE_KUBE_CONTEXT` (default
+`lleverage-bm-<env>-oidc`), signed in as tom@lleverage.ai. There is no fallback to
+the static admin kubeconfig (`infrastructure/generated/<env>/kubeconfig`), which is
+break-glass only. A non-interactive `kubectl auth whoami` (stdin closed, 20s
+timeout) runs first; when it fails, the cluster sources (`k8s`, `alerts`,
+`loki-errors`, `http`, `dispatch`, the kubectl half of `deploys` and the org names)
+are `unavailable` with the reason, such as "the Dex OIDC session for production
+needs re-seeding by Tom" and kubelogin's sign-in URL. Port-forwards use free local
+ports and are killed on exit. Every HTTP call has a timeout.
 
 | Check | Source | Sees | Can't see |
 |---|---|---|---|
