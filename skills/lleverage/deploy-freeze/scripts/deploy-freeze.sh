@@ -33,9 +33,14 @@ Usage: deploy-freeze.sh <command> [--env production|staging] [options]
 
 Commands:
   status                     Show freeze state of each ApplicationSet and app auto-sync counts
-  pause [--until HH:MM|"YYYY-MM-DD HH:MM"] [--reason TEXT]
+  pause [--until "TIME ZONE"] [--reason TEXT]
                              Remove auto-sync from every ApplicationSet template.
-                             --until schedules `resume` with a systemd user timer (local time).
+                             --until schedules `resume` with a systemd user timer. It must
+                             name its time zone or offset; a bare time is refused, e.g.
+                               --until "2026-12-02 17:00 Europe/London"
+                               --until "2026-12-02 17:00 UTC"
+                               --until "2026-12-02T17:00:00+00:00"
+                               --until "17:00 UTC"   (today, by this host's date)
   resume                     Restore the saved auto-sync policy and cancel any scheduled resume
   sync <application>         One-off sync of a single app during a freeze (urgent fixes)
 
@@ -49,6 +54,36 @@ EOF
 }
 
 die() { echo "error: $*" >&2; exit 1; }
+
+UNTIL_EXAMPLES='Give the zone explicitly, e.g. --until "2026-12-02 17:00 Europe/London", --until "2026-12-02 17:00 UTC", --until "2026-12-02 17:00 +00:00" or --until "17:00 UTC" (today). Tom'\''s times are UK time (Europe/London).'
+
+# parse_until: set UNTIL_EPOCH from --until, refusing a time with no explicit zone.
+# A bare time would be read in this host's zone (Europe/Berlin), which is how a
+# freeze meant to lift at 17:00 UK time lifted at 16:00 UTC on 2 Dec 2026.
+# A trailing IANA zone name ("... Europe/London") is rewritten to date's
+# TZ="Europe/London" prefix. The zone check parses the input under two fixed
+# zones 14 hours apart: an explicit zone gives the same instant (or one a whole
+# day apart, when a time-only input lands on different dates), a bare time doesn't.
+parse_until() {
+  local raw=$1 spec=$1 zone a b
+  zone=${raw##*[[:space:]]}
+  if [ "$zone" != "$raw" ] && [[ $zone == */* ]]; then
+    [[ $zone =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+$ ]] && [ -f "${TZDIR:-/usr/share/zoneinfo}/$zone" ] \
+      || die "unknown time zone '$zone' in --until '$raw'. $UNTIL_EXAMPLES"
+    spec="TZ=\"$zone\" ${raw%[[:space:]]*}"
+  fi
+  a=$(TZ=UTC date -d "$spec" +%s 2>/dev/null) || die "cannot parse --until '$raw'. $UNTIL_EXAMPLES"
+  b=$(TZ=Etc/GMT-14 date -d "$spec" +%s 2>/dev/null) || die "cannot parse --until '$raw'. $UNTIL_EXAMPLES"
+  (( (a - b) % 86400 == 0 )) \
+    || die "--until '$raw' has no time zone, so it would be read in this host's zone ($(date +%Z)). $UNTIL_EXAMPLES"
+  UNTIL_EPOCH=$(date -d "$spec" +%s)
+  [ "$UNTIL_EPOCH" -gt "$(date +%s)" ] || die "--until '$raw' is in the past ($(show_time "$UNTIL_EPOCH"))"
+}
+
+# show_time EPOCH: the instant in UTC, UK time and this host's zone, so a wrong zone stands out.
+show_time() {
+  echo "$(TZ=UTC date -d "@$1" '+%F %H:%M %Z') = $(TZ=Europe/London date -d "@$1" '+%F %H:%M %Z') Europe/London = $(date -d "@$1" '+%F %H:%M %Z') host"
+}
 
 # kube_preflight: prove kubectl can sign in as the OIDC user, without waiting for
 # an interactive sign-in (stdin closed, short timeout). Dies saying what to fix.
@@ -87,6 +122,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$ENV" in production|staging) ;; *) die "--env must be production or staging" ;; esac
+# Check --until before touching the cluster, so a bad time never freezes anything.
+if [ -n "$UNTIL" ]; then
+  [ "$CMD" = pause ] || die "--until only applies to pause"
+  parse_until "$UNTIL"
+fi
 
 export KUBECONFIG=$KCFG
 CTX=${CTX_TEMPLATE//<env>/$ENV}
@@ -110,27 +150,30 @@ status() {
     | "Applications with auto-sync: \($auto)/\($all)"'
   if systemctl --user list-timers --all --no-legend "$UNIT.timer" 2>/dev/null | grep -q .; then
     echo "Scheduled resume:"; systemctl --user list-timers --all --no-legend "$UNIT.timer"
+    local next epoch
+    next=$(systemctl --user show "$UNIT.timer" -p NextElapseUSecRealtime --value 2>/dev/null) || next=""
+    if [ -n "$next" ] && epoch=$(date -d "$next" +%s 2>/dev/null); then
+      echo "  resumes at $(show_time "$epoch")"
+    fi
   else
     echo "Scheduled resume: none"
   fi
 }
 
 schedule_resume() {
-  local when=$1
-  [[ $when =~ ^[0-9]{1,2}:[0-9]{2}$ ]] && when="$(date +%F) $when"
-  local epoch; epoch=$(date -d "$when" +%s) || die "cannot parse --until '$1'"
-  [ "$epoch" -gt "$(date +%s)" ] || die "--until '$when' is in the past"
+  local epoch=$UNTIL_EPOCH
+  [ "$epoch" -gt "$(date +%s)" ] || die "--until '$UNTIL' is now in the past ($(show_time "$epoch")); run resume by hand"
   systemctl --user stop "$UNIT.timer" 2>/dev/null || true
-  systemd-run --user --unit="$UNIT" --on-calendar="$(date -d "@$epoch" '+%F %T')" \
+  systemd-run --user --unit="$UNIT" --on-calendar="$(TZ=UTC date -d "@$epoch" '+%F %T UTC')" \
     --timer-property=AccuracySec=1s \
     --setenv=PATH="$PATH" --setenv=LLEVERAGE_KUBECONFIG="$KUBECONFIG" --setenv=LLEVERAGE_KUBE_CONTEXT="$CTX" \
     "$SELF" resume --env "$ENV" --from-timer >/dev/null
-  echo "Resume scheduled for $(date -d "@$epoch" '+%F %T %Z') (systemd user unit $UNIT; logs: journalctl --user -u $UNIT)"
+  echo "Resume scheduled for $(show_time "$epoch") (systemd user unit $UNIT; logs: journalctl --user -u $UNIT)"
 }
 
 pause() {
   local until_label=""
-  [ -n "$UNTIL" ] && until_label="$UNTIL"
+  [ -n "$UNTIL" ] && until_label=$(TZ=UTC date -d "@$UNTIL_EPOCH" '+%FT%TZ')
   local names; names=$(appsets | jq -r '.items[].metadata.name')
   [ -n "$names" ] || die "no ApplicationSets found in $ENV"
   for name in $names; do
