@@ -4,7 +4,7 @@ description: Pause (freeze) and resume Lleverage production or staging deploymen
 compatibility: Requires bash, jq, kubectl with kubelogin, systemd user services (for --until) and Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default ~/.kube/sal-oidc.yaml; context LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc). Never the static admin kubeconfig.
 metadata:
   author: tvd
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # Deploy freeze
@@ -42,10 +42,20 @@ Not covered: `logging-service` deploys go through Terraform to Cloud Run, not Ar
 
 ```bash
 deploy-freeze.sh status
-deploy-freeze.sh pause --until 14:30 --reason "Demo for <who>"   # local time; or "YYYY-MM-DD HH:MM"
-deploy-freeze.sh resume                                           # also cancels the scheduled resume
-deploy-freeze.sh sync production-<service>                        # one-off sync for an urgent fix
+deploy-freeze.sh pause --until "2026-12-02 17:00 Europe/London" --reason "Demo for <who>"
+deploy-freeze.sh pause --until "2026-12-02 17:00 UTC" --reason "…"   # or +00:00, +01:00, …
+deploy-freeze.sh resume                                    # also cancels the scheduled resume
+deploy-freeze.sh sync production-<service>                 # one-off sync for an urgent fix
 ```
+
+`--until` must name its time zone: an IANA name at the end (`Europe/London`,
+`Europe/Amsterdam`), `UTC`, or an offset (`+00:00`). A bare time such as
+`"2026-12-02 17:00"` or `14:30` is refused, because it would be read in this
+host's zone (Europe/Berlin): on 2 Dec 2026 a freeze meant to lift at 17:00 UK
+time lifted an hour early that way. A time with no date (`"17:00 UTC"`) means
+today by this host's date. `pause` and `status` print the resume time in UTC,
+Europe/London and host time; check the UK time is the one that was asked for.
+The `deploy-freeze-until` annotation holds the resume time in UTC.
 
 Cluster access is Sal's Dex OIDC kubeconfig, signed in as tom@lleverage.ai on the
 Dex client `kubernetes-tom-sal`: `LLEVERAGE_KUBECONFIG` (default
@@ -68,8 +78,10 @@ re-seed message in its log, so the step 3 status check matters. Logs:
 
 ## Procedure
 
-1. Confirm the window and the timezone. People say "CET" when they mean local
-   Amsterdam time, which is CEST in summer. Use local time.
+1. Confirm the window and the time zone. Tom's times are UK time
+   (`Europe/London`) unless he says otherwise. Others may give Amsterdam time,
+   and say "CET" even when it's CEST in summer: use `Europe/Amsterdam` for
+   those rather than a fixed `CET`. Always pass the zone in `--until`.
 2. `pause --until … --reason …`, then check that the output says every
    ApplicationSet-generated app has auto-sync off.
 3. Also schedule a session check (CronCreate, a few minutes after the resume)
