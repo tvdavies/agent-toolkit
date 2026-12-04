@@ -25,8 +25,13 @@ ERR_LVL='(?i)(error|err|fatal|crit.*|panic)'
 # Chrome 156 image (infrastructure#724) every conversion logs 3-6 of them, so the count tracks
 # PDF traffic: 552/h on 6 Nov 14:00-14:15Z for 30 healthy conversions. Only those lines, only
 # in gotenberg-service: its `'cid:…'` denials and every other warn still count.
+# Also skip workflow-service's "Recovered structured output with a relaxed JSON extraction after
+# a strict parse failure" in every org (TASK-10535, Tom's call): it is logged when the LLM node's
+# relaxed-JSON fallback succeeds, so it tracks builders' LLM traffic, not failures (Houdijk
+# 151 lines on 3 Dec 20:02-21:26Z, about 8% of 1,915 healthy calls). Only that exact message,
+# only from the workflow-service container: its other warns still count.
 # LogQL can't test the line inside a label filter, so a label_format template marks matching lines.
-WARNDROP='| label_format ph_pp=`{{ if and (eq .namespace "gotenberg-service") (contains "chromium.browser.pinning-proxy" __line__) (contains "CONNECT blocked for " __line__) (contains "matches the expression from the denied list" __line__) }}1{{ end }}` | ph_pp="" | drop ph_pp'
+WARNDROP='| label_format ph_pp=`{{ if or (and (eq .namespace "gotenberg-service") (contains "chromium.browser.pinning-proxy" __line__) (contains "CONNECT blocked for " __line__) (contains "matches the expression from the denied list" __line__)) (and (eq .container "workflow-service") (contains "Recovered structured output with a relaxed JSON extraction after a strict parse failure" __line__)) }}1{{ end }}` | ph_pp="" | drop ph_pp'
 
 for lvl in error warn; do
   re="$ERR_LVL"; drop=''
