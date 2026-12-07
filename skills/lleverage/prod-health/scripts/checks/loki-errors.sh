@@ -30,8 +30,14 @@ ERR_LVL='(?i)(error|err|fatal|crit.*|panic)'
 # relaxed-JSON fallback succeeds, so it tracks builders' LLM traffic, not failures (Houdijk
 # 151 lines on 3 Dec 20:02-21:26Z, about 8% of 1,915 healthy calls). Only that exact message,
 # only from the workflow-service container: its other warns still count.
+# Also skip memory-service's "Permitted unscoped internal token while
+# REQUIRE_SCOPED_INTERNAL_TOKENS is false" (TASK-10914): added on purpose in
+# lleverage#12285 (LLE-13532) and logged once per internal request with an unscoped token, so
+# it tracks traffic (744 of 782 memory-service warns on 4 Dec 19:00Z-5 Dec 09:20Z, up to
+# 162/h against the 37.5/h baseline). Only that exact message, only in memory-service.
+# Remove it once REQUIRE_SCOPED_INTERNAL_TOKENS is on in production.
 # LogQL can't test the line inside a label filter, so a label_format template marks matching lines.
-WARNDROP='| label_format ph_pp=`{{ if or (and (eq .namespace "gotenberg-service") (contains "chromium.browser.pinning-proxy" __line__) (contains "CONNECT blocked for " __line__) (contains "matches the expression from the denied list" __line__)) (and (eq .container "workflow-service") (contains "Recovered structured output with a relaxed JSON extraction after a strict parse failure" __line__)) }}1{{ end }}` | ph_pp="" | drop ph_pp'
+WARNDROP='| label_format ph_pp=`{{ if or (and (eq .namespace "gotenberg-service") (contains "chromium.browser.pinning-proxy" __line__) (contains "CONNECT blocked for " __line__) (contains "matches the expression from the denied list" __line__)) (and (eq .container "workflow-service") (contains "Recovered structured output with a relaxed JSON extraction after a strict parse failure" __line__)) (and (eq .namespace "memory-service") (contains "Permitted unscoped internal token while REQUIRE_SCOPED_INTERNAL_TOKENS is false" __line__)) }}1{{ end }}` | ph_pp="" | drop ph_pp'
 
 for lvl in error warn; do
   re="$ERR_LVL"; drop=''
