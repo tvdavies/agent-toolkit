@@ -395,10 +395,17 @@ jq_q="$(grep -F '| json method=' "$state/http-queries")"
 for s in '(eq .namespace "app")' '(contains "\"route\":\"/api/v1/me/projects\"" __line__)' '(contains "\"status\":401" __line__)' \
          '(contains "\"userAgent\":\"lleverage-mcp/" __line__)' '(contains "(claude-code-plugin/" __line__)' \
          '(contains "\"principal\":null" __line__)' '(contains "\"userId\":null" __line__)' '(contains "\"tokenId\":null" __line__)' \
-         '}}1{{ end }}` | ph_mcp="" | drop ph_mcp | json method='; do
+         '}}1{{ end }}` | ph_mcp="" | drop ph_mcp |'; do
   grep -qF -- "$s" <<<"$jq_q" || fail "the request-log query should drop only expired MCP /me/projects 401s (missing $s): $jq_q"
 done
 ! grep -v -F '| json method=' "$state/http-queries" | grep -qF 'ph_mcp' || fail "only the request-log query should carry the MCP drop"
+# actions-gateway approval challenges (TASK-11132): only its 409 lines with errorCode
+# APPROVAL_REQUIRED are dropped, and only from the request-log query.
+for s in '(eq .namespace "actions-gateway")' '(contains "\"statusCode\":409" __line__)' \
+         '(contains "\"errorCode\":\"APPROVAL_REQUIRED\"" __line__)' '}}1{{ end }}` | ph_approval="" | drop ph_approval | json method='; do
+  grep -qF -- "$s" <<<"$jq_q" || fail "the request-log query should drop only actions-gateway APPROVAL_REQUIRED 409s (missing $s): $jq_q"
+done
+! grep -v -F '| json method=' "$state/http-queries" | grep -qF 'ph_approval' || fail "only the request-log query should carry the approval drop"
 
 # Recurring slots (experimental). Customers' scheduled workflows fire at 10:00
 # Europe/Amsterdam on weekdays and ~10 fail in their own nodes, which raised

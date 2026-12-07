@@ -56,7 +56,15 @@ if ph_ensure_loki; then
   # Hubble's http.svc:app|401 can't see user agents so it still counts these too.
   # LogQL can't test the line inside a label filter, so a label_format template marks them.
   MCPDROP='| label_format ph_mcp=`{{ if and (eq .namespace "app") (contains "\"route\":\"/api/v1/me/projects\"" __line__) (contains "\"status\":401" __line__) (contains "\"userAgent\":\"lleverage-mcp/" __line__) (contains "(claude-code-plugin/" __line__) (contains "\"principal\":null" __line__) (contains "\"userId\":null" __line__) (contains "\"tokenId\":null" __line__) }}1{{ end }}` | ph_mcp="" | drop ph_mcp'
-  json_q="sum by (namespace, method, endpoint, url, path, route, uri, status, statusCode) (count_over_time($SEL |~ \`\"(status|statusCode)\":\\s*\"?[45][0-9]{2}\\b\` !~ \`$PROBE\` $MCPDROP | json method=\"method\", endpoint=\"endpoint\", url=\"url\", path=\"path\", route=\"route\", uri=\"uri\", status=\"status\", statusCode=\"statusCode\" | __error__=\"\" [$W]))"
+  # Skip actions-gateway approval challenges (TASK-11132, Tom's call on 7 Dec 2026). Since #12289 put
+  # table writes behind the gateway, every write that needs a person's approval first gets a 409
+  # APPROVAL_REQUIRED, the normal approval handshake: http.route:actions-gateway|POST /|409 raised
+  # on 7 Dec (114 in 15m) with all 275 of the day's 409s being approval challenges. Only
+  # actions-gateway lines with statusCode 409 and errorCode APPROVAL_REQUIRED are dropped (the
+  # gateway logs errorCode from lleverage-ai/lleverage#12454); CONFLICT and APPROVAL_REPLAYED 409s,
+  # lines without an errorCode and other services still count, and so does Hubble's http.svc.
+  APPROVALDROP='| label_format ph_approval=`{{ if and (eq .namespace "actions-gateway") (contains "\"statusCode\":409" __line__) (contains "\"errorCode\":\"APPROVAL_REQUIRED\"" __line__) }}1{{ end }}` | ph_approval="" | drop ph_approval'
+  json_q="sum by (namespace, method, endpoint, url, path, route, uri, status, statusCode) (count_over_time($SEL |~ \`\"(status|statusCode)\":\\s*\"?[45][0-9]{2}\\b\` !~ \`$PROBE\` $MCPDROP $APPROVALDROP | json method=\"method\", endpoint=\"endpoint\", url=\"url\", path=\"path\", route=\"route\", uri=\"uri\", status=\"status\", statusCode=\"statusCode\" | __error__=\"\" [$W]))"
   acc_q="sum by (namespace, method, path, status) (count_over_time($SEL |~ \`\" [45][0-9]{2} \` !~ \`/(health|metrics|ready|live)\` | regexp \`\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[0-9.]+\" (?P<status>[45][0-9]{2})\` | __error__=\"\" [$W]))"
   jres="$(ph_tmp)/routes-json.json"; ares="$(ph_tmp)/routes-access.json"
   ph_loki_metric "$json_q" >"$jres" || { echo '[]' >"$jres"; ph_unavailable "Loki structured request-log query failed"; }
