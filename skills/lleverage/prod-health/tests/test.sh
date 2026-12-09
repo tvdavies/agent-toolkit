@@ -372,8 +372,12 @@ chmod +x "$hbin/kubectl" "$hbin/curl"
 http="$(PATH="$hbin:$PATH" PH_STATE_ROOT="$state" PH_LOKI_URL=http://loki.invalid PH_VM_URL=http://vm.invalid \
   "$here/../scripts/checks/http.sh" --raw --window 2h --end 2026-10-11T20:20:00Z)"
 hk="$(jq -r '.series[] | "\(.key)=\(.count)"' <<<"$http" | sort | tr '\n' ' ')"
-[ "$hk" = 'http.route:actions-gateway|POST /|400=2 http.route:app|POST /api/public/workflow-session|401=12 http.route:credential-service|GET /|404=52 http.route:example-api|POST /|409=25 http.route:example-api|PUT /|409=21 http.route:gotenberg|POST /forms/chromium/convert/html|503=6 http.route:litellm|POST /v1/chat/completions|500=7 http.svc:app|502=115 http.svc:workflow-service|500=110 ' ] \
+[ "$hk" = 'http.route:actions-gateway|POST /|400=2 http.route:app|POST /api/public/workflow-session|401=12 http.route:credential-service|GET /|404=52 http.route:example-api|POST /|409=25 http.route:example-api|PUT /|409=21 http.route:gotenberg|POST /forms/chromium/convert/html|503=6 http.route:litellm|POST /v1/chat/completions|500=7 http.svc:app|4xx=35 http.svc:app|502=115 http.svc:workflow-service|421=645 http.svc:workflow-service|4xx=40 http.svc:workflow-service|500=110 ' ] \
   || fail "http route keys: $hk"
+# workflow-service's unknown-host/scanner 421s (LLE-15823, TASK-11652) get their own key that
+# is recorded with no rules; its 400s and another service's 421s still count under |4xx.
+jq -e '.series[] | select(.key == "http.svc:workflow-service|421") | .rules == [] and .namespace == "workflow-service"' <<<"$http" >/dev/null \
+  || fail "workflow-service 421s should be recorded with no rules: $(jq -c '[.series[] | select(.key | contains("421"))]' <<<"$http")"
 jq -e '.data.http_skipped_no_path == 801' <<<"$http" >/dev/null || fail "pathless non-request lines should be counted as skipped: $(jq -c .data <<<"$http")"
 jq -e '.data.http_skipped_no_path_by == {"agent-service|404":721,"org-*|400":40,"agent-sandbox-service|409":30,"workflow-service|503":5,"app|500":5}' <<<"$http" >/dev/null \
   || fail "skipped lines should be broken down by service and status: $(jq -c .data.http_skipped_no_path_by <<<"$http")"
@@ -384,9 +388,10 @@ jq -e '.series[] | select(.key == "http.route:app|POST /api/public/workflow-sess
 hf="$(PH_STATE_ROOT="$state" python3 "$lib/assess.py" --env production --json - <<<"$http" | jq -r '.findings[].key')"
 for k in 'http.route:example-api|POST /|409' 'http.route:example-api|PUT /|409' \
          'http.route:gotenberg|POST /forms/chromium/convert/html|503' 'http.route:litellm|POST /v1/chat/completions|500' \
-         'http.svc:workflow-service|500' 'http.svc:app|502'; do
+         'http.svc:workflow-service|500' 'http.svc:app|502' 'http.svc:workflow-service|4xx' 'http.svc:app|4xx'; do
   grep -qxF "$k" <<<"$hf" || fail "a real request error should still raise $k; got: $hf"
 done
+! grep -qxF 'http.svc:workflow-service|421' <<<"$hf" || fail "workflow-service scanner 421s should never raise: $hf"
 ! grep -q '|/|' <<<"$hf" || fail "no route key without a method should be raised: $hf"
 # Expired MCP device sign-ins polling /api/v1/me/projects (TASK-5853): only app lines on that
 # route with status 401, a lleverage-mcp/… (claude-code-plugin/…) user agent and null principal,

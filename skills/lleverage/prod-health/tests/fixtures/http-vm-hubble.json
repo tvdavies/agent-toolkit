@@ -1,4 +1,7 @@
 {"status":"success","data":{"resultType":"vector","result":[
   {"metric":{"destination_namespace":"workflow-service","status":"500"},"value":[1791752400,"110"]},
-  {"metric":{"destination_namespace":"app","status":"502"},"value":[1791752400,"115"]}
+  {"metric":{"destination_namespace":"app","status":"502"},"value":[1791752400,"115"]},
+  {"metric":{"destination_namespace":"workflow-service","status":"421"},"value":[1791752400,"645"]},
+  {"metric":{"destination_namespace":"workflow-service","status":"400"},"value":[1791752400,"40"]},
+  {"metric":{"destination_namespace":"app","status":"421"},"value":[1791752400,"35"]}
 ]}}

@@ -24,15 +24,24 @@ if ph_ensure_vm; then
   hub="$(ph_vm_query "sum by (destination_namespace, destination_workload, status) (increase(hubble_http_requests_total{status=~\"4..|5..\"}[$W])) >= 1")"
   tot="$(ph_vm_query "sum by (destination_namespace) (increase(hubble_http_requests_total[$W]))")"
   if [ -n "$hub" ]; then
+    # workflow-service's 421s get their own key that is recorded but never raised (TASK-11652,
+    # Tom's call on 9 Dec 2026). Since LLE-15823 (lleverage-ai/lleverage#11283, 8 Dec 2026) it
+    # answers requests for made-up subdomains and scanner paths on unknown hosts with 421
+    # instead of 404, so internet scanner sweeps landed in http.svc:workflow-service|4xx and
+    # raised it from 8 Dec 16:06Z (645 in 15m at 11:40-11:55Z on 9 Dec, all GET 421 from
+    # public ingress) while the service's daily 4xx total stayed flat. Alertmanager's
+    # WorkflowUnknownOrgSweep covers the sweeps. Only workflow-service and only 421: its
+    # 400/403/404 and other 4xx, and 421s from any other service, still count as before.
     while IFS='|' read -r n ns wl st; do
       [ -n "$ns" ] || continue
       case "$st" in 5*) cls="$st"; o='{"min_new":5,"min_spike":10,"hint":"high"}' ;;
         401|403|404|429) cls="$st"; o='{"min_new":20,"min_spike":30,"hint":"low"}' ;;
+        421) cls=421; o='{"rules":[],"hint":"low"}' ;;
         *) cls=4xx; o='{"min_new":30,"min_spike":50,"hint":"low"}' ;; esac
       ph_series "http.svc:$ns${wl:+/$wl}|$cls" "$n" "HTTP $cls to $ns${wl:+/$wl} (hubble)" \
-        "$(jq -c --arg ns "$ns" '. + {rules:["new","spike"], namespace:$ns}' <<<"$o")"
+        "$(jq -c --arg ns "$ns" '{rules:["new","spike"]} + . + {namespace:$ns}' <<<"$o")"
     done < <(echo "$hub" | jq -r '.[] | "\(.value[1] | tonumber | round)|\(.metric.destination_namespace // "")|\(.metric.destination_workload // "")|\(.metric.status)"' \
-      | awk -F'|' '{ k=$2 FS $3 FS (($4 ~ /^5/ || $4=="401" || $4=="403" || $4=="404" || $4=="429") ? $4 : "4xx"); s[k]+=$1 } END { for (k in s) print s[k] FS k }' | sort -rn)
+      | awk -F'|' '{ k=$2 FS $3 FS (($4 ~ /^5/ || $4=="401" || $4=="403" || $4=="404" || $4=="429" || ($4=="421" && $2=="workflow-service")) ? $4 : "4xx"); s[k]+=$1 } END { for (k in s) print s[k] FS k }' | sort -rn)
     ph_data hubble_5xx "$(echo "$hub" | jq '[.[] | select(.metric.status | startswith("5")) | .value[1] | tonumber] | add // 0 | round')"
     ph_data hubble_total "$(echo "$tot" | jq '[.[].value[1] | tonumber] | add // 0 | round')"
   else
