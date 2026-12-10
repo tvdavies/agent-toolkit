@@ -354,7 +354,7 @@ const STYLE = `<style>/* initiative-review-deck */
 .irr-key.accent{background:var(--ll-color-orange-primary)}
 .irr-key.grey{background:var(--ll-surface-bar)}
 .irr-hrow{display:grid;grid-template-columns:300px 1fr;column-gap:32px;align-items:center;height:30px}
-.irr-hlabel{font-size:var(--ll-type-body);color:var(--ll-text-primary)}
+.irr-hlabel{font-size:var(--ll-type-body);color:var(--ll-text-primary);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .irr-hbar{display:flex;align-items:center;gap:8px}
 .irr-hbar i{display:block;height:14px;background:var(--ll-surface-bar);min-width:1px}
 .irr-hbar i.accent{background:var(--ll-color-orange-primary)}
