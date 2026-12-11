@@ -49,10 +49,15 @@ written to disk. That user has `SELECT` on just the columns the checks read:
 `workflow_dispatches` (`status`, `failure_code`, `environment`,
 `organisation_id`, `created_at`, `failed_at`, `lease_expires_at`) in the session
 DB and `organisations` (`id`, `name`, `"shortName"`) in the app DB. The grants
-are set up by `scripts/grant-prod-health-db-readonly.sh` in
+are set up by `scripts/runbooks/prod-health-db-readonly-grants.sh` in
 lleverage-ai/infrastructure (`docs/prod-health-db-access.md`). A query needing
 another column fails with "permission denied": add the column there first.
 Until the grants exist the checks report the source unavailable and say so.
+gcloud is the agent service account: Sal's service, so the prod-watch checks,
+and its workers have `CLOUDSDK_CONFIG` and `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE`
+from `sal.env`. Run with no `CLOUDSDK_CONFIG` set (a shell or office runbook on
+Sal's host), the checks use Sal's own setup in `~/.config/sal-gcloud`
+(`PH_GCLOUD_DIR`) when it exists, never the owner's own gcloud login.
 Production only: staging has no IAM user for the agent account, so staging's
 `dispatch` check reports the source unavailable. Sessions set
 `default_transaction_read_only=on` and a 30-second statement timeout.

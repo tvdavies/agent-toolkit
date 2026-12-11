@@ -18,9 +18,28 @@
 #                    service account, "x@p.iam.gserviceaccount.com" -> "x@p.iam")
 #   PH_SESSION_DB    session database name (default session)
 #   PH_APP_DB        app database name (default lleverage)
+#   PH_GCLOUD_DIR    Sal's gcloud setup, used only when CLOUDSDK_CONFIG is unset
+#                    (default ~/.config/sal-gcloud; see ph_gcloud)
 
 PH_SESSION_DB="${PH_SESSION_DB:-session}"
 PH_APP_DB="${PH_APP_DB:-lleverage}"
+
+# ph_gcloud ARGS...: gcloud as the agent service account. Sal's service (so the
+# prod-watch checks) and its workers already name Sal's account in their
+# environment (CLOUDSDK_CONFIG and CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE, from
+# sal.env). Run from anywhere else on Sal's host (a shell, an office runbook)
+# with no CLOUDSDK_CONFIG set, it falls back to Sal's own gcloud setup in
+# PH_GCLOUD_DIR (default ~/.config/sal-gcloud: config/ and the key sal.json)
+# when that exists, so the DB login is never the owner's own gcloud login.
+ph_gcloud() {
+  local dir="${PH_GCLOUD_DIR:-$HOME/.config/sal-gcloud}"
+  if [ -z "${CLOUDSDK_CONFIG:-}" ] && [ -d "$dir/config" ] && [ -r "$dir/sal.json" ]; then
+    CLOUDSDK_CONFIG="$dir/config" CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="$dir/sal.json" \
+      timeout 30 gcloud "$@" </dev/null
+  else
+    timeout 30 gcloud "$@" </dev/null
+  fi
+}
 
 # ph_pg_iam_user: the Postgres IAM user for gcloud's active account. Fails with a
 # message saying what to fix when gcloud isn't set up as a service account.
@@ -28,7 +47,7 @@ ph_pg_iam_user() {
   local acct
   if [ -n "${PH_PG_IAM_USER:-}" ]; then echo "$PH_PG_IAM_USER"; return 0; fi
   command -v gcloud >/dev/null || { echo "gcloud not installed; the DB checks log in with the agent service account (lleverage-gcloud skill)" >&2; return 1; }
-  acct="$(timeout 20 gcloud config get-value account 2>/dev/null </dev/null)"
+  acct="$(ph_gcloud config get-value account 2>/dev/null)"
   case "$acct" in
     *.iam.gserviceaccount.com) echo "${acct%.gserviceaccount.com}" ;;
     "") echo "gcloud has no active account; set up the agent service account (lleverage-gcloud skill, CLOUDSDK_CONFIG)" >&2; return 1 ;;
@@ -46,14 +65,14 @@ ph_pg_query() {
   [ -n "$pod" ] || { echo "no running $prefix pod with a ready cloud-sql-proxy in $ns" >&2; return 1; }
   port="$(ph_port_forward "$ns" "pod/$pod" 5432)" || { echo "port-forward to $ns/$pod failed" >&2; return 1; }
   (
-    PGPASSWORD="$(timeout 30 gcloud auth print-access-token 2>/dev/null </dev/null)"
+    PGPASSWORD="$(ph_gcloud auth print-access-token 2>/dev/null)"
     [ -n "$PGPASSWORD" ] || { echo "gcloud auth print-access-token failed for $user" >&2; exit 1; }
     export PGPASSWORD PGHOST=127.0.0.1 PGPORT="$port" PGUSER="$user" PGDATABASE="$db"
     export PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=30000' PGCONNECT_TIMEOUT=10 PGAPPNAME=prod-health
     out="$(timeout 45 psql -X -q -At -F $'\t' -v ON_ERROR_STOP=1 -c "$sql" 2>&1)" && { printf '%s\n' "$out"; exit 0; }
     case "$out" in
       *"permission denied"*)
-        echo "$user can't read this in $ns's database ($db): the read-only grants aren't in place yet (infrastructure docs/prod-health-db-access.md, scripts/grant-prod-health-db-readonly.sh). psql: $out" >&2 ;;
+        echo "$user can't read this in $ns's database ($db): the read-only grants aren't in place yet (infrastructure docs/prod-health-db-access.md, scripts/runbooks/prod-health-db-readonly-grants.sh). psql: $out" >&2 ;;
       *"authentication failed"*|*"does not exist"*"role"*|*"role"*"does not exist"*)
         echo "$user could not log in to $ns's database ($db): it needs a Cloud SQL IAM user on the instance and cloudsql.instances.login (infrastructure docs/prod-health-db-access.md). psql: $out" >&2 ;;
       *) printf '%s\n' "$out" >&2 ;;

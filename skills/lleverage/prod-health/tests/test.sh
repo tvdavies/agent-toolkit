@@ -669,6 +669,17 @@ iam_user() { PATH="$fakebin:$PATH" FAKE_ACCT="$1" bash -c ". '$lib/common.sh'; .
 out="$(iam_user tom@lleverage.ai)" && fail "a human gcloud account must fail"
 grep -q "not a service account" <<<"$out" || fail "a human gcloud account must be refused clearly"
 [ "$(PH_PG_IAM_USER=x@y.iam iam_user tom@lleverage.ai)" = "x@y.iam" ] || fail "PH_PG_IAM_USER overrides"
+# With no CLOUDSDK_CONFIG (a shell or runbook outside Sal's service), gcloud runs
+# with Sal's own gcloud setup when it exists; with one set, it's left alone.
+printf '#!/bin/sh\necho "$CLOUDSDK_CONFIG|$CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"\n' >"$fakebin/gcloud"
+gdir="$state/sal-gcloud"; mkdir -p "$gdir/config"; : >"$gdir/sal.json"
+ph_gc() { # ph_gc ENV-ARGS...: ph_gcloud under `env ENV-ARGS`
+  env "$@" PATH="$fakebin:$PATH" PH_GCLOUD_DIR="$gdir" bash -c ". '$lib/common.sh'; . '$lib/pgro.sh'; ph_gcloud x"
+}
+[ "$(ph_gc -u CLOUDSDK_CONFIG -u CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE)" = "$gdir/config|$gdir/sal.json" ] \
+  || fail "ph_gcloud falls back to Sal's gcloud setup when CLOUDSDK_CONFIG is unset"
+[ "$(ph_gc CLOUDSDK_CONFIG=/own CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=/own.json)" = "/own|/own.json" ] \
+  || fail "ph_gcloud keeps an environment that names a gcloud config"
 ! grep -rn "service-secrets" "$lib" "$here/../scripts/checks" || fail "prod-health must not read service-secrets"
 
 # Tracing never prints credentials.
