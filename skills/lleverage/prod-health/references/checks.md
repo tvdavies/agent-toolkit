@@ -35,12 +35,26 @@ ports and are killed on exit. Every HTTP call has a timeout.
 | ClickHouse | `CLAUDE_CH_USERNAME`, `CLAUDE_CH_PASSWORD` (environment, else `fish -lc`), sent to curl on stdin |
 | PostHog | `POSTHOG_PERSONAL_API_KEY` (environment, else fish) |
 | Sentry | `SENTRY_AUTH_TOKEN`, else `token=` in `~/.sentryclirc` |
-| App DB (org names) | Secret `app/service-secrets` key `DATABASE_URL`, through an app pod's `cloud-sql-proxy` sidecar |
-| Session DB | Secret `session-service/service-secrets` key `SESSION_DATABASE_URL`, through a session-service pod's sidecar |
+| App DB (org names) | Cloud SQL IAM database auth as the agent service account (gcloud's active account, lleverage-gcloud skill), database `lleverage` (`PH_APP_DB`), through an app pod's `cloud-sql-proxy` sidecar |
+| Session DB | The same IAM login, database `session` (`PH_SESSION_DB`), through a session-service pod's sidecar |
 | GitHub | `gh` auth |
 
-Database URLs are parsed into `PG*` variables for the `psql` child process only. They
-are never printed or written to disk. Sessions set
+The DB checks never read a service Secret (`app/service-secrets`,
+`session-service/service-secrets`); reading those set off
+`KubeSecretReadByUnexpectedIdentity` on every run. They log in as Postgres user
+`<sa-name>@<project>.iam` (for example `sal-agent@lleverage.iam`, override with
+`PH_PG_IAM_USER`) with a short-lived `gcloud auth print-access-token` as the
+password, set in the `psql` child's environment only and never printed or
+written to disk. That user has `SELECT` on just the columns the checks read:
+`workflow_dispatches` (`status`, `failure_code`, `environment`,
+`organisation_id`, `created_at`, `failed_at`, `lease_expires_at`) in the session
+DB and `organisations` (`id`, `name`, `"shortName"`) in the app DB. The grants
+are set up by `scripts/grant-prod-health-db-readonly.sh` in
+lleverage-ai/infrastructure (`docs/prod-health-db-access.md`). A query needing
+another column fails with "permission denied": add the column there first.
+Until the grants exist the checks report the source unavailable and say so.
+Production only: staging has no IAM user for the agent account, so staging's
+`dispatch` check reports the source unavailable. Sessions set
 `default_transaction_read_only=on` and a 30-second statement timeout.
 
 ## Finding keys

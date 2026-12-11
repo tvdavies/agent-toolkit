@@ -1,7 +1,7 @@
 ---
 name: prod-health
 description: Read-only health sweep of Lleverage production or staging across Kubernetes, Alertmanager, Loki errors, HTTP 4xx/5xx, workflow failures (ClickHouse), Sentry, PostHog browser exceptions, recent deploys and workflow dispatches, compared against a stored baseline, with each anomaly tied to the deploys and PRs in the window. Then grades severity and responds - stop merging and alert Tom, file a deduplicated Linear bug, or update the baseline. Use periodically during yolo, sweep or workstream runs, after a merge burst or deploy, or when asked "is prod healthy", "check prod", "health check", "anything broken", "did we break anything" or "prod-health".
-compatibility: Requires bash, jq, python3, curl, kubectl with kubelogin and Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default ~/.kube/sal-oidc.yaml; context LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc; never the static admin kubeconfig), psql, and gh. Optional credentials - CLAUDE_CH_USERNAME/CLAUDE_CH_PASSWORD (ClickHouse), POSTHOG_PERSONAL_API_KEY, a Sentry token in ~/.sentryclirc. Uses the workstream skill's followup.sh for Linear tickets.
+compatibility: Requires bash, jq, python3, curl, gcloud as the agent service account (lleverage-gcloud skill; the DB checks log in with Cloud SQL IAM auth), kubectl with kubelogin and Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default ~/.kube/sal-oidc.yaml; context LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc; never the static admin kubeconfig), psql, and gh. Optional credentials - CLAUDE_CH_USERNAME/CLAUDE_CH_PASSWORD (ClickHouse), POSTHOG_PERSONAL_API_KEY, a Sentry token in ~/.sentryclirc. Uses the workstream skill's followup.sh for Linear tickets.
 metadata:
   author: tvd
   version: 1.0.0
