@@ -73,7 +73,7 @@ done <<<"$byorg"
 
 # Org names for the report (cached, read-only app DB via the cloud-sql-proxy sidecar).
 if ph_have_kube; then
-  ph_org_names >/dev/null 2>&1 || ph_note "org names unavailable (app DB port-forward failed); showing ids"
+  ph_org_names >/dev/null 2>&1 || ph_note "org names unavailable (app DB query failed: $(head -c 200 "$(ph_tmp)/orgnames.err" 2>/dev/null)); showing ids"
 fi
 
 ph_data summary "$(jq -nc --arg t "$total" --arg f "$failed" --arg o "$forgs" \
