@@ -76,7 +76,8 @@ describe("install-skills.sh", () => {
     const result = run();
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     const core = JSON.parse(await readFile(path.join(repo, "manifests/core-skills.json"), "utf8"));
-    expect(core).toHaveLength(14);
+    expect(core).toHaveLength(15);
+    expect(core).toContain("prepare-ticket");
     expect(await installedNames()).toEqual(core.sort());
     expect(await readLink(fresh)).toBe(path.join(home, ".agents/skills"));
     expect((await readdir(existing)).sort()).toEqual([...core, "mine"].sort());

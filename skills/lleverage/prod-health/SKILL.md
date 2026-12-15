@@ -89,7 +89,8 @@ and [LLE-15393](https://linear.app/lleverage/issue/LLE-15393).
 
 Optional toolkit skills live at `~/.local/share/agent-toolkit/skills/<name>/SKILL.md`.
 
-- `root-cause`: chronology, regression attribution, existing fixes.
+- Use Lleverage’s `investigate` for chronology, impact and existing fixes.
+  If unavailable, follow `../root-cause/SKILL.md` from the physical skill directory.
 - `loki-logs` (in the infrastructure repo, `.agents/skills/loki-logs`): labels and
   where each service logs. Send the queries themselves through `scripts/query.sh`,
   not logcli; re-run the finding's `query` with `scripts/query.sh loki`.

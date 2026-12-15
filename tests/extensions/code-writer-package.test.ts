@@ -17,7 +17,7 @@ describe("code-writer packaging", () => {
 	it("declares the agents directory through the native pi-subagents package manifest key", () => {
 		const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 		expect(pkg["pi-subagents"]).toEqual({ agents: ["./agents"] });
-		expect(pkg.pi).toEqual({ extensions: ["./extensions"] });
+		expect(pkg.pi).toEqual({ extensions: ["./extensions"], skills: [] });
 		expect(pkg.dependencies).toBeUndefined();
 		expect(existsSync(join(ROOT, "agents", "code-writer.md"))).toBe(true);
 	});

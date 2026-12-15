@@ -50,6 +50,9 @@ description for progress, decisions and repeat occurrences. Comment only for a
 specific question or necessary notification using `writing-for-humans`.
 Let Linear link PRs automatically through the issue ID.
 
+For research and readiness without implementation use `prepare-ticket`. For a
+read-only bug diagnosis use the repository’s `investigate` skill.
+
 ## Start work
 
 Only on request to start implementation, use `start-issue.sh --no-branch ID`
