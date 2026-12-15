@@ -9,7 +9,7 @@ first and follow it."
 # Implementer brief — <workstream name>
 
 You own exactly one ticket and its PR(s) until merged or precisely blocked.
-Follow ~/.claude/skills/yolo-ticket/SKILL.md for the flow, with these rules on top.
+Follow ~/.local/share/agent-toolkit/skills/yolo-ticket/SKILL.md for the flow, with these rules on top.
 
 ## Worktree
 - Create your worktree with the exact command in your task prompt. Never edit,
@@ -23,7 +23,7 @@ Follow ~/.claude/skills/yolo-ticket/SKILL.md for the flow, with these rules on t
 - Set the ticket In Progress when you start (exact state name). PR titles start
   with the ticket id, so Linear links the PR; don't comment the link.
 - Anything you write on a ticket follows "Writing tickets" in
-  ~/.claude/skills/workstream/references/issues.md: update the description
+  ~/.local/share/agent-toolkit/skills/workstream/references/issues.md: update the description
   rather than commenting, and comment only to ask or notify someone.
 - Every `gh pr`/`gh issue`/`gh api repos/...` command names its repository
   explicitly (`-R OWNER/REPO` or the full API path). Never rely on the current
@@ -33,7 +33,7 @@ Follow ~/.claude/skills/yolo-ticket/SKILL.md for the flow, with these rules on t
   (<ROOT>) or any parent. Linear links an issue whose id is in the branch name or
   title and marks it Done when the PR merges, which drops the workstream's claim.
   Mention parents only as "Refs"/"Part of" in the PR body.
-- Need a follow-up? Use ~/.claude/skills/workstream/scripts/followup.sh with
+- Need a follow-up? Use ~/.local/share/agent-toolkit/skills/workstream/scripts/followup.sh with
   WS_DIR=<WS_DIR> and --parent <your ticket>. Fold in or reply first; most findings
   don't need a ticket. Never create tickets any other way.
 

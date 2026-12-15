@@ -13,10 +13,10 @@ Generates a current-cycle report for Linear issues in `Technical Review`, enrich
 ## Usage
 
 ```bash
-~/.agents/skills/technical-review-report/scripts/technical-review-report.sh
-~/.agents/skills/technical-review-report/scripts/technical-review-report.sh --team LLE --repo lleverage-ai/lleverage
-~/.agents/skills/technical-review-report/scripts/technical-review-report.sh --format json
-~/.agents/skills/technical-review-report/scripts/technical-review-report.sh --all-tech-review
+~/.local/share/agent-toolkit/skills/technical-review-report/scripts/technical-review-report.sh
+~/.local/share/agent-toolkit/skills/technical-review-report/scripts/technical-review-report.sh --team LLE --repo lleverage-ai/lleverage
+~/.local/share/agent-toolkit/skills/technical-review-report/scripts/technical-review-report.sh --format json
+~/.local/share/agent-toolkit/skills/technical-review-report/scripts/technical-review-report.sh --all-tech-review
 ```
 
 Defaults:

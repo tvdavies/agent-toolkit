@@ -22,7 +22,7 @@ Sal, who decides what reaches Tom.
 ## 1. Gather GitHub and Linear (script)
 
 ```bash
-S=~/.agents/skills/team-radar/scripts
+S=~/.local/share/agent-toolkit/skills/team-radar/scripts
 node $S/gather.mjs --out "$PWD/team-radar"        # in your workspace, not /tmp
 ```
 

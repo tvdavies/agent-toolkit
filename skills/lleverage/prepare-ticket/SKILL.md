@@ -95,7 +95,7 @@ quality depends on what it finds here.
 
 - **The ticket:** `linear-cli issues get ID` with comments, attachments, parent,
   children and relations. Extract media with
-  `bash ~/.claude/skills/linear-cli/scripts/get-issue-context.sh ID --comments`
+  `bash ~/.local/share/agent-toolkit/skills/linear-cli/scripts/get-issue-context.sh ID --comments`
   and read the screenshots and Loom transcripts.
 - **Neighbours:** search for duplicates and overlapping work: `searchIssues` with
   the title and key terms (see `../workstream/scripts/followup.sh` for the query),
@@ -154,7 +154,7 @@ Unless `--no-edit` was given, follow "Writing tickets" in
    excerpts, IDs, counts per organisation, links), anything else from the
    investigation worth keeping, and the original description verbatim under an
    "Original report" heading. Attach it with
-   `bash ~/.claude/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID evidence and original report"`.
+   `bash ~/.local/share/agent-toolkit/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID evidence and original report"`.
    If the ticket already has one, update that document instead of adding another.
 2. Shorten the title if it is long or describes the mechanism rather than the
    problem.

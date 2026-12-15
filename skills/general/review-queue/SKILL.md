@@ -28,10 +28,10 @@ replies, without its threads having to be resolved first.
 
 ```bash
 # Your own queue
-~/.claude/skills/review-queue/scripts/review-queue.sh
+~/.local/share/agent-toolkit/skills/review-queue/scripts/review-queue.sh
 
 # Another team member's queue
-~/.claude/skills/review-queue/scripts/review-queue.sh --user USERNAME
+~/.local/share/agent-toolkit/skills/review-queue/scripts/review-queue.sh --user USERNAME
 ```
 
 ### Presenting Results
@@ -52,13 +52,13 @@ Shows how many PRs each configured team member has reviewed in a given period. S
 
 ```bash
 # Today's stats (default)
-~/.claude/skills/review-queue/scripts/review-stats.sh
+~/.local/share/agent-toolkit/skills/review-queue/scripts/review-stats.sh
 
 # Stats since a specific date
-~/.claude/skills/review-queue/scripts/review-stats.sh --since 2026-03-28
+~/.local/share/agent-toolkit/skills/review-queue/scripts/review-stats.sh --since 2026-03-28
 
 # Specific repo (auto-detected if in a git repo)
-REVIEW_TEAM_MEMBERS=alice,bob ~/.agents/skills/review-queue/scripts/review-stats.sh --repo example/widgets
+REVIEW_TEAM_MEMBERS=alice,bob ~/.local/share/agent-toolkit/skills/review-queue/scripts/review-stats.sh --repo example/widgets
 ```
 
 ### Presenting Results

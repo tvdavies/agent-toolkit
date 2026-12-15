@@ -27,7 +27,7 @@ Install selected skill groups with:
 ~/agent-toolkit/scripts/sync.sh --groups general,personal
 ```
 
-On first install, all of `general`, `personal`, and `lleverage` are installed by default. Later runs without `--groups` reuse the managed group set recorded for the same checkout, so an automatic hook does not broaden a selective installation. An explicit `--groups` value replaces the complete desired set: reconciliation removes stale toolkit-managed links from groups that are omitted. To switch a selective machine back to all groups, pass `--groups general,personal,lleverage`. Add `--install-git-hooks` to make merge pulls and pull-with-rebase rerun `sync.sh` automatically. Use `--update-pi-packages` only when you explicitly want the final `pi update --extensions` step.
+First install selects the 14 core skills. Later runs reuse the recorded groups for this checkout, including explicit rollbacks. Add `--install-git-hooks` to make merge pulls and pull-with-rebase rerun `sync.sh` automatically. Use `--update-pi-packages` only when you explicitly want the final `pi update --extensions` step.
 
 After installation, run `/reload` in active Pi sessions.
 
@@ -41,8 +41,15 @@ rerun sync or just `node scripts/lib/repair-pi-xai-peers.mjs`. The helper respec
 
 ## Skills
 
-Skills are organised into:
+Use `./scripts/lib/install-skills.sh --groups core` to switch an existing machine without reinstalling Pi. Add `--dry-run` to preview. Restore the original 55 names with `./scripts/lib/install-skills.sh --groups general,personal,lleverage`. Start a fresh session after changing skills.
 
+The [core selection](manifests/core-skills.json) includes `ship`, `linear`, `pr` and `babysit-pr`. “Ship this” takes one agreed change from discussion through verified merge. Filing a ticket, opening a PR and babysitting each stop at the requested stage.
+
+Core keeps the full library outside discovery at `~/.local/share/agent-toolkit/skills/<name>/SKILL.md`. To run a specialist workflow once, ask the agent to read that file. Older scheduled prompts pointing directly into `~/.agents/skills` or `~/.claude/skills` for optional skills should use the library path. Without core, only selected groups appear in the library.
+
+T3 Antigravity profiles with an existing `antigravity-acp` directory receive the same skills on sync. Rerun the installer after adding a profile. Standalone Antigravity reads the standard directory.
+
+- `skills/core/` — delivery, Linear and PR writing
 - `skills/general/` — portable engineering and communication skills;
 - `skills/personal/` — Tom, Myslop, Slack, and local tooling; and
 - `skills/lleverage/` — Lleverage repositories, services, teams, and infrastructure.

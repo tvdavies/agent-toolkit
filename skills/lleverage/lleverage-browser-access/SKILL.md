@@ -1,6 +1,6 @@
 ---
 name: lleverage-browser-access
-description: Drive a browser against local (localhost:3000), staging (app.staging.llev.dev) or production (app.lleverage.ai) Lleverage for testing and debugging, including signing in. Use when asked to open, test, QA, screenshot or debug the Lleverage app in any environment.
+description: Test or sign into local, staging and production Lleverage in a browser.
 ---
 
 # Lleverage browser access
@@ -29,7 +29,7 @@ skill: stay inside the shared project unless told otherwise.
 2. Note the time: `date -u +%Y-%m-%dT%H:%M:%SZ`.
 3. Type the email into the Email box and submit.
 4. Get the code: `myslop-otp misty-jellyfish <time-from-step-2>` (waits up to
-   120 s; uses the myslop mail token, see `temp-email` skill).
+   120 s; uses the myslop mail token, see `~/.local/share/agent-toolkit/skills/temp-email/SKILL.md`).
 5. Type the code with `slowly: true` into `[data-test="otp-input"]`; it
    auto-submits. Wait a few seconds for the redirect.
 

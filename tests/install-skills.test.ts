@@ -46,8 +46,8 @@ async function readLink(link: string): Promise<string> {
 }
 
 describe("install-skills.sh", () => {
-  it("installs all groups into a fresh HOME and aliases Claude to the standard directory", async () => {
-    const result = run();
+  it("installs the original catalogue on explicit rollback", async () => {
+    const result = run("--groups=general,personal,lleverage");
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     const expected = [...await namesIn("general"), ...await namesIn("personal"), ...await namesIn("lleverage")].sort();
     expect(await installedNames()).toEqual(expected);
@@ -61,8 +61,30 @@ describe("install-skills.sh", () => {
     expect(result.stdout.toString()).toContain(`Installed ${expected.length} skills`);
     const state = JSON.parse(await readFile(path.join(home, ".local", "state", "agent-toolkit", "skill-links.json"), "utf8"));
     expect(state.groups).toEqual(["general", "personal", "lleverage"]);
-    expect(state.links).toHaveLength(expected.length);
+    expect(state.links).toHaveLength(2 * expected.length);
     expect(state.links.map((link: { path: string }) => path.basename(link.path))).not.toContain("_shared");
+  });
+
+  it("switches to core, preserves optional scripts and mounts T3 Antigravity profiles", async () => {
+    const profiles = path.join(home, ".t3/userdata/providers/antigravity");
+    const fresh = path.join(profiles, "one/antigravity-acp/skills");
+    const existing = path.join(profiles, "two/antigravity-acp/skills");
+    await mkdir(path.dirname(fresh), { recursive: true });
+    await mkdir(existing, { recursive: true });
+    await mkdir(path.join(existing, "mine"));
+    expect(run("--groups=general,personal,lleverage").exitCode).toBe(0);
+    const result = run();
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    const core = JSON.parse(await readFile(path.join(repo, "manifests/core-skills.json"), "utf8"));
+    expect(core).toHaveLength(14);
+    expect(await installedNames()).toEqual(core.sort());
+    expect(await readLink(fresh)).toBe(path.join(home, ".agents/skills"));
+    expect((await readdir(existing)).sort()).toEqual([...core, "mine"].sort());
+    for (const file of ["linear-cli/scripts/quick-create.sh", "workstream/scripts/followup.sh", "yolo-ticket/SKILL.md"]) {
+      expect(await Bun.file(path.join(home, ".local/share/agent-toolkit/skills", file)).exists()).toBe(true);
+    }
+    expect(run().exitCode).toBe(0);
+    expect(await installedNames()).toEqual(core);
   });
 
   it("installs only selected groups", async () => {
@@ -101,7 +123,7 @@ describe("install-skills.sh", () => {
 
   it("removes stale managed links that still point into this toolkit", async () => {
     expect(run().exitCode).toBe(0);
-    const stale = path.join(home, ".agents", "skills", "linear-cli");
+    const stale = path.join(home, ".agents", "skills", "linear");
     expect((await lstat(stale)).isSymbolicLink()).toBe(true);
     const result = run("--groups=personal");
     expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -115,5 +137,22 @@ describe("install-skills.sh", () => {
     expect(result.stdout.toString()).toContain("[dry-run]");
     expect(await Bun.file(path.join(home, ".agents")).exists()).toBe(false);
     expect(await Bun.file(path.join(home, ".local", "state", "agent-toolkit", "skill-links.json")).exists()).toBe(false);
+  });
+});
+
+describe("core Myslop uploads", () => {
+  it("encodes filenames, preserves visibility on update and rejects foreign URLs before sending a token", async () => {
+    const script = path.join(repo, "skills/personal/file-upload/scripts/upload.sh");
+    const file = path.join(home, "a file.html");
+    await writeFile(file, "test");
+    await writeFile(path.join(home, "curl"), '#!/usr/bin/env bash\nread -r header\n[[ $header == "Authorization: Bearer fake" ]] || exit 1\nprintf %s "${!#}"\n', { mode: 0o755 });
+    const upload = (...args: string[]) => Bun.spawnSync([script, file, ...args], {
+      env: { ...process.env, HOME: home, MYSLOP_FILES_TOKEN: "fake", PATH: home + path.delimiter + process.env.PATH },
+    });
+    const url = "https://files.myslop.app/id/a%20file.html";
+    expect(upload().stdout.toString()).toBe("https://files.myslop.app/a%20file.html");
+    expect(upload("", url).stdout.toString()).toBe(url);
+    expect(upload("public", url).stdout.toString()).toBe(url + "?visibility=public");
+    expect(upload("public", "https://files.myslop.app.example/id/a").exitCode).toBe(2);
   });
 });

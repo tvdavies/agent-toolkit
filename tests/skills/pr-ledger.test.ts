@@ -394,7 +394,7 @@ describe("pr-ledger.sh watch", () => {
 describe("prwatch guidance in PR-waiting skills", () => {
   const docs = [
     "skills/general/_shared/pr-readiness/PROTOCOL.md",
-    "skills/general/babysit-pr/SKILL.md",
+    "skills/general/babysit-pr/references/github.md",
     "skills/general/yolo-ticket/SKILL.md",
     "skills/general/start-ticket/SKILL.md",
     "skills/lleverage/workstream/SKILL.md",

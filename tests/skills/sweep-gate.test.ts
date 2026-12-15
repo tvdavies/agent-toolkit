@@ -172,7 +172,7 @@ describe("sweep-gate", () => {
   });
 
   test("a delivery that ended (SKIPPED, so done) is not raised again within --recent-days", () => {
-    const tasks = [
+    const tasks: [Task, Task] = [
       { id: "TASK-6", title: "Cycle sweep: deliver LLE-72", status: "done", assignee: "sal" },
       { id: "TASK-7", title: "Cycle sweep: deliver LLE-73", status: "done", assignee: "sal" },
     ];

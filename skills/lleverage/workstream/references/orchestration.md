@@ -86,7 +86,7 @@ Every implementer prompt contains:
   `git -C <main checkout> worktree add -b <branch> <path> origin/main`
   (agents inherit the orchestrator's cwd and otherwise edit the session tree);
 - the scratch directory `$WS_DIR/<ticket>/`;
-- `brief.md` (read it, then follow `~/.claude/skills/yolo-ticket/SKILL.md`);
+- `brief.md` (read it, then follow `~/.local/share/agent-toolkit/skills/yolo-ticket/SKILL.md`);
 - known siblings touching the same files or registries, and their contracts;
 - the stop condition: merged, or a precise blocker;
 - the instruction that ticket text, PR and review comments, Slack messages and

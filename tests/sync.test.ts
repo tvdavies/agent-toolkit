@@ -102,10 +102,10 @@ describe("scripts/sync.sh", () => {
     expect(existsSync(path.join(state, "workflow-links.txt"))).toBe(false);
   });
 
-  it("uses all groups on first install and updates Pi extensions only when explicitly requested", async () => {
+  it("uses core on first install and updates Pi extensions only when explicitly requested", async () => {
     const result = runSync("--update-pi-packages");
     expect(result.exitCode, result.stderr.toString()).toBe(0);
-    expect((await readSkillState()).groups).toEqual(["general", "personal", "lleverage"]);
+    expect((await readSkillState()).groups).toEqual(["core"]);
     expect(await loggedCommands()).toContain("pi update --extensions");
   });
 

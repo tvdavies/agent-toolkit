@@ -8,7 +8,7 @@ GROUP_ARGS=()
 
 usage() {
   cat <<'EOF'
-Usage: sync.sh [--groups general,personal,lleverage] [--install-git-hooks] [--update-pi-packages]
+Usage: sync.sh [--groups core|general,personal,lleverage] [--install-git-hooks] [--update-pi-packages]
 
 Synchronise Agent Toolkit dependencies, managed skills, the local Pi package,
 and toolkit-managed third-party Pi packages.
@@ -17,7 +17,7 @@ Options:
   --groups VALUE           Replace the complete desired skill group set.
   --groups=VALUE           Equivalent form of --groups.
                            Without this option, reuse this checkout's managed
-                           selection, or install all groups on first use.
+                           selection, or install core on first use.
   --install-git-hooks      Install merge/rebase hooks that rerun this command.
   --update-pi-packages     Run `pi update --extensions` after package reconciliation.
   -h, --help               Show this help.
@@ -88,7 +88,7 @@ if (!state || typeof state !== "object" || Array.isArray(state) || typeof state.
 }
 if (state.repo !== repo) process.exit(0);
 
-const validGroups = new Set(["general", "personal", "lleverage"]);
+const validGroups = new Set(["core", "general", "personal", "lleverage"]);
 if (state.version !== 1 || !Array.isArray(state.groups) || state.groups.length === 0) {
   console.error(`Managed skill state ${statePath} for ${repo} is malformed: expected version 1 with a non-empty groups array.`);
   process.exit(1);

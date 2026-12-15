@@ -10,7 +10,7 @@ metadata:
 
 ## Instructions
 
-1. Run `~/.claude/skills/my-prs/scripts/my-prs.sh`
+1. Run `~/.local/share/agent-toolkit/skills/my-prs/scripts/my-prs.sh`
 2. The output JSON has `in_repo` (boolean), `repo` (string), and `prs` (array)
 3. If `in_repo` is true, show a table with columns: #, Title (linked), Draft, Review Status, Age
 4. If `in_repo` is false, show a table with columns: Repo, #, Title (linked), Draft, Review Status, Age

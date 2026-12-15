@@ -6,7 +6,7 @@ import YAML from "yaml";
 
 const root = path.resolve(import.meta.dir, "..");
 const skillsRoot = path.join(root, "skills");
-const groups = ["general", "personal", "lleverage"] as const;
+const groups = ["core", "general", "personal", "lleverage"] as const;
 
 async function skillDirectories(): Promise<string[]> {
   const result: string[] = [];

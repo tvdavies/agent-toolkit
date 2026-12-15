@@ -48,7 +48,7 @@ repeating them.
   excerpts, per-organisation counts, reproduction detail), long investigation
   notes and the reporter's original words go in a Linear document on the issue,
   linked from the description:
-  `bash ~/.claude/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID evidence and original report"`.
+  `bash ~/.local/share/agent-toolkit/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID evidence and original report"`.
   Logs, CSVs and screenshots can be uploaded to the issue with the same skill's
   `upload-attachment.sh`. Use only Linear-hosted storage. Never use
   files.myslop.app or any other public host: ticket evidence often contains
