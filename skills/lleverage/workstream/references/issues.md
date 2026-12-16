@@ -85,7 +85,7 @@ A ticket is ready when all of these hold:
 Getting a ticket ready is investigation work. Follow `../../prepare-ticket/SKILL.md`
 (from a subagent: "Run the prepare-ticket skill on ID"), which writes the findings
 into the ticket description rather than a comment, and returns a verdict.
-Bug causes come from `../../root-cause/SKILL.md`.
+For bugs use the Lleverage repository’s `investigate` skill through `prepare-ticket`.
 
 ## Planning a top-level issue
 

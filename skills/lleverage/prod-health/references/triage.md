@@ -96,7 +96,7 @@ description stays short:
 Started <first seen>, after <from→to, PR #…, LLE-…>.
 
 ## Next step
-<revert / fix-forward idea / investigate with root-cause>
+<revert / fix-forward idea / use the investigate skill>
 
 Evidence: [<ID> prod-health evidence](<Linear document URL>)
 ```

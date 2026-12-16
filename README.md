@@ -27,7 +27,7 @@ Install selected skill groups with:
 ~/agent-toolkit/scripts/sync.sh --groups general,personal
 ```
 
-First install selects the 14 core skills. Later runs reuse the recorded groups for this checkout, including explicit rollbacks. Add `--install-git-hooks` to make merge pulls and pull-with-rebase rerun `sync.sh` automatically. Use `--update-pi-packages` only when you explicitly want the final `pi update --extensions` step.
+First install selects the 15 core skills. Later runs reuse the recorded groups for this checkout, including explicit rollbacks. Add `--install-git-hooks` to make merge pulls and pull-with-rebase rerun `sync.sh` automatically. Use `--update-pi-packages` only when you explicitly want the final `pi update --extensions` step.
 
 After installation, run `/reload` in active Pi sessions.
 
@@ -43,9 +43,13 @@ rerun sync or just `node scripts/lib/repair-pi-xai-peers.mjs`. The helper respec
 
 Use `./scripts/lib/install-skills.sh --groups core` to switch an existing machine without reinstalling Pi. Add `--dry-run` to preview. Restore the original 55 names with `./scripts/lib/install-skills.sh --groups general,personal,lleverage`. Start a fresh session after changing skills.
 
-The [core selection](manifests/core-skills.json) includes `ship`, `linear`, `pr` and `babysit-pr`. “Ship this” takes one agreed change from discussion through verified merge. Filing a ticket, opening a PR and babysitting each stop at the requested stage.
+The [core selection](manifests/core-skills.json) includes `ship`, `prepare-ticket`, `linear`, `pr` and `babysit-pr`. “Ship this” takes one agreed change from discussion through verified merge. Filing a ticket, opening a PR and babysitting each stop at the requested stage.
 
 Core keeps the full library outside discovery at `~/.local/share/agent-toolkit/skills/<name>/SKILL.md`. To run a specialist workflow once, ask the agent to read that file. Older scheduled prompts pointing directly into `~/.agents/skills` or `~/.claude/skills` for optional skills should use the library path. Without core, only selected groups appear in the library.
+
+Use `prepare-ticket LLE-123` to investigate and refine an issue without claiming it. Add `--no-edit` for a report only. The Lleverage repository owns `investigate` and its database, PostHog, session and workflow guides.
+
+Pi discovers the selected links through `~/.agents/skills`. The package disables automatic scanning of its source tree. For Sal, add the paths of the repository guides and any scheduled workflows to `skillPaths` in Sal's local configuration. Use the stable library paths for both the cycle sweep command (`~/.local/share/agent-toolkit/skills/sweep/scripts/sweep-gate.sh`, expanded to an absolute path) and its `references/continuous.md` brief. Validate against the deployed Sal release before switching. Existing installations should run `./scripts/lib/install-skills.sh --groups core` after pulling.
 
 T3 Antigravity profiles with an existing `antigravity-acp` directory receive the same skills on sync. Rerun the installer after adding a profile. Standalone Antigravity reads the standard directory.
 
