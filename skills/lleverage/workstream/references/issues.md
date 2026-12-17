@@ -48,7 +48,7 @@ repeating them.
   excerpts, per-organisation counts, reproduction detail), long investigation
   notes and the reporter's original words go in a Linear document on the issue,
   linked from the description:
-  `bash ~/.claude/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID evidence and original report"`.
+  `bash ~/.local/share/agent-toolkit/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID evidence and original report"`.
   Logs, CSVs and screenshots can be uploaded to the issue with the same skill's
   `upload-attachment.sh`. Use only Linear-hosted storage. Never use
   files.myslop.app or any other public host: ticket evidence often contains
@@ -85,7 +85,7 @@ A ticket is ready when all of these hold:
 Getting a ticket ready is investigation work. Follow `../../prepare-ticket/SKILL.md`
 (from a subagent: "Run the prepare-ticket skill on ID"), which writes the findings
 into the ticket description rather than a comment, and returns a verdict.
-Bug causes come from `../../root-cause/SKILL.md`.
+For bugs use the Lleverage repository’s `investigate` skill through `prepare-ticket`.
 
 ## Planning a top-level issue
 

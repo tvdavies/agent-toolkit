@@ -96,13 +96,13 @@ description stays short:
 Started <first seen>, after <from→to, PR #…, LLE-…>.
 
 ## Next step
-<revert / fix-forward idea / investigate with root-cause>
+<revert / fix-forward idea / use the investigate skill>
 
 Evidence: [<ID> prod-health evidence](<Linear document URL>)
 ```
 
 Put the evidence in a Linear document on the issue
-(`bash ~/.claude/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID prod-health evidence"`):
+(`bash ~/.local/share/agent-toolkit/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID prod-health evidence"`):
 
 ```markdown
 **prod-health, <env>, <start>–<end> UTC**

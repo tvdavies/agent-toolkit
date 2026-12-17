@@ -14,7 +14,7 @@
 # the step when it serves the script from the office (request_runbook).
 
 # shellcheck source=../scripts/lib/wizard.sh
-. "${WIZARD_LIB:-$HOME/.agents/skills/guided-runbook/scripts/lib/wizard.sh}"
+. "${WIZARD_LIB:-$HOME/.local/share/agent-toolkit/skills/guided-runbook/scripts/lib/wizard.sh}"
 
 ENV=staging
 POLICY=external-secrets

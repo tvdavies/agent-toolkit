@@ -2,7 +2,7 @@
 
 ## Merge policy
 
-- Per ticket, follow `~/.claude/skills/yolo-ticket/SKILL.md`: normal GitHub
+- Per ticket, follow `~/.local/share/agent-toolkit/skills/yolo-ticket/SKILL.md`: normal GitHub
   auto-merge with `--squash --match-head-commit <head>`, armed only once the PR is
   ready. No `--admin`, no force-push, no push to `main`.
 - **Temporary exceptions** live in memory, not here. Check

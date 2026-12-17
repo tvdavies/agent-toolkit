@@ -2,7 +2,7 @@
 # Guided runbook library: the shared wizard behaviour for scripts an agent
 # writes for Tom to run in his own terminal. Source it, don't execute it:
 #
-#   . "${WIZARD_LIB:-$HOME/.agents/skills/guided-runbook/scripts/lib/wizard.sh}"
+#   . "${WIZARD_LIB:-$HOME/.local/share/agent-toolkit/skills/guided-runbook/scripts/lib/wizard.sh}"
 #   wiz_init "Activate X on staging" 4
 #
 # Contract

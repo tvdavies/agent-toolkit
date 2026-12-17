@@ -52,7 +52,7 @@ async function run(env: Record<string, string>, args: string[] = ["status"]) {
     await exec("mkdir", ["-p", bin]);
     writeFileSync(path.join(bin, "kubectl"), stub);
     chmodSync(path.join(bin, "kubectl"), 0o755);
-    for (const [name, body] of [["systemd-run", systemdRun], ["systemctl", systemctl]]) {
+    for (const [name, body] of [["systemd-run", systemdRun], ["systemctl", systemctl]] as const) {
       writeFileSync(path.join(bin, name), body);
       chmodSync(path.join(bin, name), 0o755);
     }

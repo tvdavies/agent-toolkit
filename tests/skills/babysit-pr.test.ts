@@ -279,9 +279,15 @@ function snapshot() {
   return result.stdout.trim();
 }
 
+function readPolicy() {
+  const skill = readFileSync(skillFile, "utf8");
+  expect(skill).toContain("references/github.md");
+  return skill + readFileSync(join(skillDir, "references/github.md"), "utf8");
+}
+
 describe("babysit-pr skill", () => {
   it("replaces the approval-gated skill with an explicit autonomous identity", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     const end = source.indexOf("\n---\n", 4);
     const frontmatter = YAML.parse(source.slice(4, end));
 
@@ -302,7 +308,7 @@ describe("babysit-pr skill", () => {
   });
 
   it("treats slash-command arguments as the PR target before branch inference", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     const invocation = source.indexOf("## Invocation target — process first");
     const phaseOne = source.indexOf("## Phase 1: Identify the exact PR");
 
@@ -320,9 +326,9 @@ describe("babysit-pr skill", () => {
   });
 
   it("requires shared readiness, human writing, dedicated worktrees, and no merge", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     expect(source).toContain("../_shared/pr-readiness/PROTOCOL.md");
-    expect(source).toContain("Load the installed `worktrees` skill by name");
+    expect(source).toContain("../worktrees/SKILL.md");
     expect(source).toContain("load the installed `writing-for-humans` skill by name");
     expect(source).toContain("worktree_list");
     expect(source).toContain("worktree_adopt");
@@ -353,7 +359,7 @@ describe("babysit-pr skill", () => {
   });
 
   it("finishes conflict recovery by publishing and verifying the remote state", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     expect(source).toContain("### Conflict publication and validation");
     expect(source).toContain("A local merge commit is not a resolved GitHub conflict");
     expect(source).toContain("already contains the current base");
@@ -365,7 +371,7 @@ describe("babysit-pr skill", () => {
   });
 
   it("separates publication safety from remaining merge-readiness validation", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     expect(source).toContain("Separate mandatory pre-push checks from merge-readiness checks");
     expect(source).toContain("Do not invent a requirement that every full build run locally before an ordinary push");
     expect(source).toContain("configured current-head CI for checks it actually runs");
@@ -378,7 +384,7 @@ describe("babysit-pr skill", () => {
   });
 
   it("ends every conversation with a reply and a resolve", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     const protocol = readFileSync(join(root, "skills/general/_shared/pr-readiness/PROTOCOL.md"), "utf8");
 
     expect(source).toContain("End every review thread, human or bot, with a reply and a resolve");
@@ -396,7 +402,7 @@ describe("babysit-pr skill", () => {
   });
 
   it("requests necessary current-head reviews without billing approval or duplicate requests", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     expect(source).toContain("request necessary reviews or re-reviews");
     expect(source).toContain("automated review request policy");
     expect(source).toContain("without a separate billing approval");
@@ -404,7 +410,7 @@ describe("babysit-pr skill", () => {
   });
 
   it("resolves physical helper paths and checks for external merges every cycle", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     expect(source).toContain("Resolve symlinks in the loaded `SKILL.md` path");
     expect(source).toContain("physical directory");
     expect(source).toContain("Repeat the terminal-state check at the start of every processing cycle and immediately before a push");
@@ -413,7 +419,7 @@ describe("babysit-pr skill", () => {
   });
 
   it("uses the blocking watcher rather than agent sleep turns", () => {
-    const source = readFileSync(skillFile, "utf8");
+    const source = readPolicy();
     expect(source).toContain("wait-for-pr-change.sh\" snapshot");
     expect(source).toContain("wait-for-pr-change.sh\" wait");
     expect(source).toContain("Inspect the baseline file itself as the authoritative final state");

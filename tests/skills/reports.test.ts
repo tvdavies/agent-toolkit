@@ -210,15 +210,17 @@ describe("report-writer agent", () => {
 
   test("the skill makes uploading the checked report a standard final step", () => {
     const skill = readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
+    expect(skill).toContain("references/publish.md");
+    const publish = readFileSync(path.join(skillDir, "references/publish.md"), "utf8");
     const meta = YAML.parse(skill.split("---")[1] ?? "");
     expect(meta.description).toContain("uploaded to files.myslop.app");
     expect(skill).toContain("### 6. Upload and hand over");
-    expect(skill).toContain('"https://files.myslop.app/$(basename "$1")$2"');
+    expect(publish).toContain("file-upload/scripts/upload.sh");
     // Card first, then rebuild with its URL, then upload the report and check what Slack sees.
-    const order = ["scripts/card.mjs", "CARD_URL=$(put", '--card-image "$CARD_URL"', 'URL=$(put "$OUT" "?visibility=public")', "Slackbot-LinkExpanding"].map((s) => skill.indexOf(s));
+    const order = ["scripts/card.mjs", "CARD_URL=$(put", '--card-image "$CARD_URL"', 'URL=$(put "$OUT" public)', "Slackbot-LinkExpanding"].map((s) => publish.indexOf(s));
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(skill).toContain("Never upload the card\n  publicly for a private report");
+    expect(publish).toContain("Never upload the card\n  publicly for a private report");
     expect(skill).toContain("Do not upload a report that\n  failed its checks");
   });
 });

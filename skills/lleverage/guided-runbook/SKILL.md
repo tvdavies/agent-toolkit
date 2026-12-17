@@ -57,7 +57,7 @@ Start from [`templates/runbook.sh`](templates/runbook.sh) and source the
 shared library, [`scripts/lib/wizard.sh`](scripts/lib/wizard.sh):
 
 ```bash
-. "${WIZARD_LIB:-$HOME/.agents/skills/guided-runbook/scripts/lib/wizard.sh}"
+. "${WIZARD_LIB:-$HOME/.local/share/agent-toolkit/skills/guided-runbook/scripts/lib/wizard.sh}"
 wiz_init "What this does" 4
 ```
 
@@ -131,7 +131,7 @@ Run the checker. It runs `bash -n`, shellcheck and the rules above, and with
 `--dry-run` rehearses the script with every change answered No:
 
 ```bash
-bash ~/.agents/skills/guided-runbook/scripts/check-runbook.sh --dry-run /path/to/script.sh
+bash ~/.local/share/agent-toolkit/skills/guided-runbook/scripts/check-runbook.sh --dry-run /path/to/script.sh
 ```
 
 Do the dry run whenever you can reach the systems the preflight needs. It

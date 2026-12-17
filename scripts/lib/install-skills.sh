@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 
 const args = process.argv.slice(2);
-let groupsArg = "general,personal,lleverage";
+let groupsArg = "core";
 let dryRun = false;
 for (let i = 0; i < args.length; i += 1) {
   const arg = args[i];
@@ -19,7 +19,7 @@ for (let i = 0; i < args.length; i += 1) {
   else if (arg === "--groups") groupsArg = args[++i] ?? "";
   else if (arg?.startsWith("--groups=")) groupsArg = arg.slice("--groups=".length);
   else if (arg === "-h" || arg === "--help") {
-    console.log("Usage: install-skills.sh [--groups general,personal,lleverage] [--dry-run]");
+    console.log("Usage: install-skills.sh [--groups core|general,personal,lleverage] [--dry-run]");
     process.exit(0);
   } else {
     console.error(`Unknown option: ${arg}`);
@@ -27,10 +27,10 @@ for (let i = 0; i < args.length; i += 1) {
   }
 }
 
-const validGroups = new Set(["general", "personal", "lleverage"]);
+const validGroups = new Set(["core", "general", "personal", "lleverage"]);
 const groups = [...new Set(groupsArg.split(",").map((value) => value.trim()).filter(Boolean))];
 if (groups.length === 0 || groups.some((group) => !validGroups.has(group))) {
-  console.error(`Invalid groups: ${groupsArg}. Choose from general,personal,lleverage.`);
+  console.error(`Invalid groups: ${groupsArg}. Choose from core,general,personal,lleverage.`);
   process.exit(2);
 }
 
@@ -43,10 +43,12 @@ const statePath = path.join(home, ".local", "state", "agent-toolkit", "skill-lin
 const desired = [];
 const names = new Map();
 const selectedGroups = new Set(groups);
+const core = new Set(JSON.parse(fs.readFileSync(path.join(repo, "manifests/core-skills.json"), "utf8")));
+const library = path.join(home, ".local/share/agent-toolkit/skills");
 
 // Validate the complete source inventory before changing anything, even when only
 // a subset is selected, so a latent cross-group duplicate cannot be installed later.
-for (const group of ["general", "personal", "lleverage"]) {
+for (const group of validGroups) {
   const groupDir = path.join(skillsRoot, group);
   if (!fs.existsSync(groupDir)) throw new Error(`Missing skill group: ${groupDir}`);
   for (const entry of fs.readdirSync(groupDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -56,9 +58,15 @@ for (const group of ["general", "personal", "lleverage"]) {
     const previous = names.get(entry.name);
     if (previous) throw new Error(`Duplicate skill name '${entry.name}' in groups '${previous}' and '${group}'.`);
     names.set(entry.name, group);
-    if (selectedGroups.has(group)) desired.push({ name: entry.name, target: path.join(groupDir, entry.name) });
+    if (group === "core" && !core.has(entry.name)) throw new Error(`Unknown core entry: ${entry.name}`);
+    const selected = group !== "core" && selectedGroups.has(group);
+    if (selected || (selectedGroups.has("core") && core.has(entry.name))) {
+      desired.push({ name: entry.name, target: path.join(groupDir, entry.name) });
+    }
   }
 }
+
+for (const name of core) if (!names.has(name)) throw new Error(`Missing core skill: ${name}`);
 
 const logAction = (message) => console.log(dryRun ? `[dry-run] ${message}` : message);
 const mutate = (message, action) => {
@@ -106,8 +114,30 @@ if (fs.existsSync(statePath)) {
   }
 }
 
+// T3 assigns each Antigravity account its own Gemini home. Keep its catalogue
+// in sync with this checkout, including profiles with an existing skills folder.
+const profiles = path.join(home, ".t3/userdata/providers/antigravity");
+const aliases = [];
 const destinations = [agentsDir, ...(claudeDir ? [claudeDir] : [])];
+if (fs.existsSync(profiles)) {
+  for (const profile of fs.readdirSync(profiles, { withFileTypes: true })) {
+    if (!profile.isDirectory()) continue;
+    const acp = path.join(profiles, profile.name, "antigravity-acp");
+    if (!lexists(acp) || !fs.lstatSync(acp).isDirectory()) continue;
+    const dir = path.join(acp, "skills");
+    if (!lexists(dir)) aliases.push(dir);
+    else if (fs.lstatSync(dir).isDirectory()) destinations.push(dir);
+    else if (!fs.lstatSync(dir).isSymbolicLink() || readLinkAbsolute(dir) !== agentsDir)
+      throw new Error(`Refusing to replace unmanaged Antigravity skills at ${dir}`);
+  }
+}
 const nextLinks = desired.flatMap(({ name, target }) => destinations.map((directory) => ({ path: path.join(directory, name), target })));
+// Scripts and explicit workflows can still use the full library outside discovery.
+if (lexists(library) && !fs.lstatSync(library).isDirectory()) throw new Error(`Expected directory: ${library}`);
+for (const [name, group] of names) {
+  if (selectedGroups.has("core") || selectedGroups.has(group))
+    nextLinks.push({ path: path.join(library, name), target: path.join(skillsRoot, group, name) });
+}
 const desiredPaths = new Set(nextLinks.map((link) => link.path));
 
 // Refuse every unmanaged conflict before making any filesystem change.
@@ -123,6 +153,8 @@ for (const link of nextLinks) {
 
 if (agentsKind === "legacy") mutate(`remove legacy whole-directory link ${agentsDir} -> ${skillsRoot}`, () => fs.unlinkSync(agentsDir));
 ensureDirectory(agentsDir);
+ensureDirectory(library);
+for (const dir of aliases) mutate(`link ${dir} -> ${agentsDir}`, () => fs.symlinkSync(agentsDir, dir));
 if (claudeKind === "absent") {
   ensureDirectory(path.dirname(claudePath));
   mutate(`link ${claudePath} -> ${agentsDir}`, () => fs.symlinkSync(agentsDir, claudePath));

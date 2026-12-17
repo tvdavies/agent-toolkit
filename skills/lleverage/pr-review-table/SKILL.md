@@ -24,7 +24,7 @@ Run the script from the skill's directory:
 bash SKILL_DIR/scripts/pr-review-table.sh [ARGS]
 ```
 
-Replace `SKILL_DIR` with the absolute path to this skill's directory (`~/.claude/skills/pr-review-table`).
+Replace `SKILL_DIR` with the absolute path to this skill's directory (`~/.local/share/agent-toolkit/skills/pr-review-table`).
 
 Pass through any arguments the user provides (e.g. `--days 14`, `--json`, `--slack`).
 

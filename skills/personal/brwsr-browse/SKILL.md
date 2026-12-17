@@ -1,6 +1,6 @@
 ---
 name: brwsr-browse
-description: Do things on websites fast in a brwsr.dev cloud browser: book, search, fill forms, check out up to payment. A fast decision model (Jev) does the clicking and typing, and you supervise, answering only when it is unsure. Use for multi-step web tasks where you know the goal and the values to enter; prefer it over driving a browser click by click.
+description: Supervise multi-step tasks in a brwsr.dev cloud browser, including searches, bookings, forms and checkout up to payment.
 ---
 
 # brwsr-browse
