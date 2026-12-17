@@ -16,7 +16,7 @@ subagents write the code. Read these before starting, and again after a compacti
 
 - `references/orchestration.md`: state, the loop, capacity, the PR watcher,
   the human queue, the empty-queue procedure, and communication
-- `references/issues.md`: writing tickets, readiness, planning, slicing,
+- `../prepare-ticket/references/issues.md`: writing tickets, readiness, planning, slicing,
   follow-ups, done, closeout. Every ticket you create or rewrite follows its
   "Writing tickets" rules.
 - `references/merge-and-review.md`: merge policy, review economics, main health

@@ -1,8 +1,3 @@
----
-name: root-cause
-description: Compatibility entry for older Lleverage root-cause requests. Use the repository's investigate skill for new work.
----
-
 # Read-only investigation
 
 Follow `investigate` from the Lleverage repository. If it isn't in the skill

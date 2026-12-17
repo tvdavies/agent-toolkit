@@ -60,7 +60,7 @@ Standard agent flags: `--output json --compact --no-pager --quiet`
 
 ## Writing Tickets and Comments
 
-Ticket titles, descriptions, evidence and comments follow "Writing tickets" in the `workstream` skill's `references/issues.md`: a short title, a lean description, evidence and the original report in a Linear document on the issue (`scripts/issue-document.sh`), no raw HTML such as `<details>` (Linear shows it escaped), and description edits rather than status comments. Never put ticket evidence on files.myslop.app or any other public host.
+Ticket titles, descriptions, evidence and comments follow "Writing tickets" in the `prepare-ticket` skill's `references/issues.md`: a short title, a lean description, evidence and the original report in a Linear document on the issue (`scripts/issue-document.sh`), no raw HTML such as `<details>` (Linear shows it escaped), and description edits rather than status comments. Never put ticket evidence on files.myslop.app or any other public host.
 
 Before creating or updating a Linear comment, load the installed `writing-for-humans` skill by name and apply its send-ready process to the final draft. Complete that pass before running `linear-cli issues comment`. Preserve issue identifiers, links, mentions, and technical details that affect the decision or next action.
 

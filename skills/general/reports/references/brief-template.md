@@ -1,8 +1,6 @@
 # Report brief template
 
-The data-gathering agent writes this before authoring starts. The writer treats it as the
-only source of truth, so put everything in it. Unknown values are written as `UNKNOWN`,
-never guessed.
+Collect the evidence here before drafting. Mark unknown values as `UNKNOWN`.
 
 ```markdown
 # Brief: <working title>
@@ -19,7 +17,7 @@ never guessed.
 - classification: Internal | Confidential (+ handling note)
 - series: Technical report | Incident review | Design proposal | Evaluation | Status report
 - output filename: <slug>-<YYYY-MM-DD>.html
-- upload visibility: unlisted (default) | private | none (local only, user asked). The parent uploads after checking.
+- upload visibility: public (unlisted) | protected | private | none (local only)
 
 ## Purpose
 What decision or understanding this report should produce, and for whom.

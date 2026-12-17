@@ -1,13 +1,12 @@
 ---
 name: reports
-description: Create or restyle self-contained HTML reports and illustrated ELI5 explanations, checked and uploaded to files.myslop.app unless local only.
+description: Create or restyle self-contained HTML reports and illustrated ELI5 explanations, checked and uploaded to files.myslop.app when authorised.
 ---
 
 # Reports
 
 Every report uses one unbranded house style: one build script, one stylesheet, the same
-components and chart rules. Gathering the data and writing the document are separate jobs.
-Any model can gather the data. Claude Opus 5.5 writes the document.
+components and chart rules. Gather the evidence in a brief before drafting.
 
 Paths below are relative to this skill's directory. Resolve them to absolute paths before
 running commands or handing them to a subagent.
@@ -28,14 +27,9 @@ running commands or handing them to a subagent.
   (`series`), nothing else. Consistency comes from the layout, type and palette.
 - **Customer or sensitive data stays out of git.** Work under `/tmp/reports/<slug>/` (or a
   directory the user names), never inside a repository unless asked.
-- **Every report ends with an upload.** A report is finished when it is built, checked and
-  uploaded to files.myslop.app, and the user has the link. Do not upload a report that
-  failed its checks. Skip the upload only when the user says not to ("local only", "don't
-  upload"), and say in the handover that it was not uploaded.
-
-Only publish content authorised for sharing. Keep sensitive customer and
-organisation data local. Use `references/authoring.md` for source syntax,
-ELI5 layouts, chart choices and troubleshooting.
+- **Publish only when authorised.** Keep sensitive customer and organisation data local.
+  Do not upload a report that failed its checks. For local delivery, return the file path
+  and say it was not uploaded.
 
 ## Workflow
 
@@ -58,23 +52,16 @@ When **restyling an existing report**, save the existing report (HTML or Markdow
 `$WORK/source.html` or `$WORK/source.md`. Then write a short brief that says what to keep,
 cut or change, and which charts or diagrams to add. Facts come from the source unchanged.
 
-### 3. Author the document (Opus 5.5)
+### 3. Author the document
 
-- **If you are Claude Opus 5.5**, author it yourself: read `references/components.md`,
-  `references/visuals.md` and `references/writing.md`, then continue with step 4.
-- **Otherwise**, delegate to the `report-writer` subagent with the `subagent` tool. Pass the
-  brief path, work directory, output filename and any user preferences, for example:
+Write `$WORK/report.src.html` yourself by default. Read `references/components.md`,
+`references/visuals.md` and `references/writing.md`. See `references/authoring.md` for
+source syntax, ELI5 layouts, chart choices and troubleshooting.
 
-  > Write the report described in /tmp/reports/agent-memory-assessment/brief.md. The
-  > original report is source.html in the same directory. Work in that directory, write
-  > report.src.html, build it to agent-memory-assessment-2026-10-01.html and run the render
-  > check. Return the paths, the build output and any gaps you found.
-
-  The writer builds and render-checks its own output, then returns a handoff. It does not
-  upload: the parent uploads in step 6, after checking the report.
-- If the `subagent` tool or the `report-writer` agent is unavailable, or the run fails, tell
-  the user. Then author the report inline with the current model, and say that it was not
-  written by Opus 5.5. Never launch an agent CLI through the shell instead.
+If the user requests delegation, use the host's available agents. Pass the brief,
+any source report, skill path, work directory and output filename. Ask the writer
+to complete steps 3–5 and return paths, check results and gaps. The parent owns
+publication. Never launch an agent CLI through the shell.
 
 ### 4. Build
 
@@ -101,9 +88,7 @@ overflow and fonts that failed to load. Then:
 3. Check that each chart's caption states its point and that each figure has a source or
    data window.
 
-When the writer was a subagent, the parent still does items 1 and 2 before accepting the
-report.
-
+After delegation, the parent repeats checks 1 and 2 before accepting the report.
 
 ### 6. Upload and hand over
 

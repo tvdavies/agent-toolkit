@@ -14,10 +14,16 @@ user-written sections on updates. Use the host's native PR tools when available.
 - Link the issue near the top. Use a closing reference only for work that
   completes it. Include a full link so reviewers can open it.
 - Explain the observable problem and why the change fixes it. Mention important
-  trade-offs, compatibility, rollout or rollback only where they matter.
+  decisions and link the evidence or design guidance behind them. Include
+  compatibility, rollout or rollback details only where they matter.
 - State what you actually verified, including commands and results. Identify
-  skipped or failing checks and explain why. Include safe screenshots or clips
-  for visible UI changes. Use `file-upload` only for authorised, shareable media.
+  skipped or failing checks and explain why. Refresh evidence after changes.
+- For visible UI changes, show the same interaction before and after with
+  sanitised screenshots or clips. Label local reproductions. Keep customer
+  footage private. Use `file-upload` only for authorised, shareable media.
+- For speed claims, give the measured interval, comparable workload, cache
+  state, sample count and spread. Confirm both versions completed the work.
+  If evidence is missing, state the limitation and avoid claiming a speedup.
 - Use British English, short paragraphs and useful headings. Omit boilerplate,
   empty sections, file inventories and agent narration.
 

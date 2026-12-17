@@ -28,14 +28,14 @@ or ambiguous, report the gap before editing.
 ## 1. Research
 
 Read comments, parent, children, relations, evidence documents and attachments.
-Use `../linear-cli/scripts/get-issue-context.sh ID --comments` for screenshots
+Use `bash ../../core/linear/scripts/get-issue-context.sh ID --comments` for screenshots
 and Loom transcripts. Check related Linear issues, Slack threads, current and
 merged PRs, relevant tests, scoped repository guidance and recent changes.
 
 For bugs, use Lleverage's `investigate` skill. Follow its evidence routes for
 the reported symptom, verify the cause or explain what remains unknown, and
 check whether a fix is already deployed. If unavailable, read
-`../root-cause/SKILL.md` for the compatibility path. Keep diagnosis read-only.
+`../_shared/investigation.md` for the compatibility path. Keep diagnosis read-only.
 
 For features, locate the affected files, contracts, producers and consumers.
 Record reusable behaviour, dependencies and open decisions with options.
@@ -44,7 +44,7 @@ a split for L. Never choose unresolved product behaviour for the user.
 
 ## 2. Judge readiness and hand over
 
-Use [the readiness criteria](../workstream/references/issues.md#readiness).
+Use [the readiness criteria](references/issues.md#readiness).
 Ready requires evidence, expected behaviour, testable acceptance, located
 code, settled decisions, no open blocker and one reviewable PR. Otherwise
 return Needs decision, Blocked or Not needed with evidence. A ticket without
@@ -52,12 +52,12 @@ enough evidence needs a specific next check.
 
 If editing is allowed, re-read state, assignee and description before writing.
 Stop if someone else claimed it. Follow `linear` and the writing rules in
-`../workstream/references/issues.md`. Preserve the original report verbatim
+`references/issues.md`. Preserve the original report verbatim
 and detailed evidence in one attached Linear document. Update it in place.
 Keep concurrent edits. Include status, acceptance, cause or scope, decisions,
 size and the evidence link. Set known estimates and blocker relations. Only
 mark a confirmed duplicate with its canonical link. Leave other workflow states
-unchanged outside the sweep. Use `../workstream/scripts/followup.sh --parent ID`
+unchanged outside the sweep. Use `../../core/linear/scripts/followup.sh --parent ID`
 only for an authorised split. Comment only for a necessary named question or
 notification, following `writing-for-humans`.
 

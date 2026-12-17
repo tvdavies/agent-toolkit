@@ -10,7 +10,7 @@ metadata:
 
 Analyse agent sessions across three axes: **agent errors** (failed runs, error events, tool failures), **agent behaviour** (tool usage, run durations, transcript patterns), and **user activity** (who is using the agent, how much, for what).
 
-This skill is for targeted and aggregate analysis. For deep incident-style debugging of one session (stuck runs, projection drift, sandbox latency, pod behaviour), hand off to the `agent-session-debugger` skill in the lleverage repo (`.agents/skills/agent-session-debugger/SKILL.md`), which includes a first-sweep script. For workflow execution telemetry use the `workflow-debugger` skill (ClickHouse).
+For customer incidents spanning multiple sessions, use the Lleverage repository’s `agent-session-debugger` comparison guide when available. Use this cookbook for aggregate reporting. For deep incident-style debugging of one session (stuck runs, projection drift, sandbox latency, pod behaviour), hand off to the `agent-session-debugger` skill in the lleverage repo (`.agents/skills/agent-session-debugger/SKILL.md`), which includes a first-sweep script. For workflow execution telemetry use the `workflow-debugger` skill (ClickHouse).
 
 > **READ-ONLY** — only run `SELECT` queries and log reads. Never mutate session data, never re-run agent tool calls, never call external customer APIs.
 

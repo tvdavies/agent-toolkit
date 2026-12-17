@@ -191,6 +191,14 @@ describe("report-writer agent", () => {
   const text = readFileSync(file, "utf8");
   const meta = YAML.parse(text.slice(4, text.indexOf("\n---", 4))) as Record<string, unknown>;
 
+  test("the skill supports inline authoring without the optional Pi writer", () => {
+    const skill = readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
+    expect(skill).toContain("Write `$WORK/report.src.html` yourself by default");
+    expect(skill).not.toMatch(/Opus|report-writer/);
+    expect(skill).toContain("scripts/build-report.mjs");
+    expect(skill).toContain("scripts/render-check.mjs");
+  });
+
   test("pins Opus 5.5 with the provider extension and the reports skill", () => {
     expect(meta.name).toBe("report-writer");
     expect(meta.model).toBe("anthropic-claude-code/claude-opus-5-5");
@@ -221,6 +229,6 @@ describe("report-writer agent", () => {
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(publish).toContain("Never upload the card\n  publicly for a private report");
-    expect(skill).toContain("Do not upload a report that\n  failed its checks");
+    expect(skill).toContain("Do not upload a report that failed its checks");
   });
 });

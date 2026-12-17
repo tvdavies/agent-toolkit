@@ -25,7 +25,7 @@ layout: eli5
 title: One-off processes, explained
 eyebrow: Operate & Expand · Explainer
 date: 2026-10-16
-author: Tom Davies (explainer drawn with Claude)
+author: Tom Davies
 audience: Anyone new to the Process work
 ---
 

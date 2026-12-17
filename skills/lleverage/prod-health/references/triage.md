@@ -83,7 +83,7 @@ ticket. The steps below are for an attended session.
 
 ## Linear ticket
 
-Follow "Writing tickets" in `../../workstream/references/issues.md`. The title
+Follow "Writing tickets" in `../../prepare-ticket/references/issues.md`. The title
 names the symptom as a user would see it, in a few words, with no priority or
 severity word in front (`Public workflow apps crash on load`, not `Urgent: public
 workflow apps crash on load`). The ticket's Linear priority field carries the

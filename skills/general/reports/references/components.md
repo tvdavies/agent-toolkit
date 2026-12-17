@@ -11,7 +11,7 @@ component. Do not add CSS. `assets/example.src.html` shows most of these in cont
 | `standfirst` | strongly advised | Lead paragraph under the title: 1–3 sentences giving the answer, not the topic. |
 | `eyebrow` | advised | Small label above the title: `Area · Report type`. |
 | `date` | yes | `YYYY-MM-DD`, rendered as "1 October 2026". |
-| `author` | yes | Include "analysis assisted by Claude" when that is true. |
+| `author` | yes | Use the author from the brief. Credit assistance accurately. |
 | `audience` | advised | Who the report is for. |
 | `data` | advised for data reports | The data window and source, e.g. `17 Sep – 1 Oct 2026, Loki`. |
 | `status` | optional | Draft / Final / Superseded. |

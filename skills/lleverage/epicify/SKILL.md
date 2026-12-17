@@ -40,7 +40,7 @@ All optional:
 - **Ask few, ask early.** One batch of the largest open questions, before any
   ticket exists. Four at most; one or two is better; none is fine.
 - **Ready means ready.** Every implementation ticket meets the readiness bar in
-  `../workstream/references/issues.md` (Readiness). If one can't, it's blocked by a
+  `../prepare-ticket/references/issues.md` (Readiness). If one can't, it's blocked by a
   named question or spike, not quietly vague.
 - **Short and plain.** Tickets are read by people deciding whether to intervene.
   Write them with the `writing-for-humans` skill: no preamble, no restating the

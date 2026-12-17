@@ -5,12 +5,9 @@ description: Test or sign into local, staging and production Lleverage in a brow
 
 # Lleverage browser access
 
-Browser: the `lleverage-browser` MCP server (Playwright MCP, headless system
-Chromium). Registered in Codex and Claude Code. Launcher:
-`~/.local/bin/lleverage-browser-mcp` (`LLEVERAGE_BROWSER_HEADED=1` for a window).
-Persistent profile `~/.local/share/lleverage-browser/profile` keeps cookies for
-all three environments; output files go to `~/.local/share/lleverage-browser/output`.
-Always navigate first: an existing session is usually still valid.
+Use the browser selected by the user or host. Navigate to the target URL first
+and check the signed-in account and project. Reuse a matching session. If the
+wrong account is active, use an isolated session without signing the user out.
 
 ## Accounts
 
@@ -25,13 +22,14 @@ skill: stay inside the shared project unless told otherwise.
 
 ## Magic-code sign-in (staging and production)
 
-1. Navigate to the app; it redirects to the AuthKit sign-in page.
+1. If redirected to AuthKit, confirm the expected sign-in page before entering credentials.
 2. Note the time: `date -u +%Y-%m-%dT%H:%M:%SZ`.
 3. Type the email into the Email box and submit.
 4. Get the code: `myslop-otp misty-jellyfish <time-from-step-2>` (waits up to
    120 s; uses the myslop mail token, see `~/.local/share/agent-toolkit/skills/temp-email/SKILL.md`).
-5. Type the code with `slowly: true` into `[data-test="otp-input"]`; it
-   auto-submits. Wait a few seconds for the redirect.
+5. Type the code one digit at a time into the verification field
+   (`[data-test="otp-input"]`, Playwright MCP `slowly: true`). It auto-submits.
+   Verify the account and project after the redirect.
 
 ## Local
 
@@ -41,3 +39,11 @@ copy of production. `DEV_AUTO_LOGIN_EMAIL` in the root `.env` of
 local user row whose `authProviderId` is a staging WorkOS user with the same
 email. Otherwise use the magic-code flow above against localhost.
 Start the app with `pnpm dev --filter app` (see `local-dev-services`).
+
+## When using the Lleverage browser MCP
+
+The `lleverage-browser` server runs Playwright with headless Chromium via
+`~/.local/bin/lleverage-browser-mcp` (`LLEVERAGE_BROWSER_HEADED=1` for a window).
+It persists cookies under `~/.local/share/lleverage-browser/profile` and writes
+files to `~/.local/share/lleverage-browser/output`. Other browsers have their
+own sessions and output locations.

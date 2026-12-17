@@ -1,7 +1,7 @@
 ### 6. Upload and hand over
 
 Check the visibility rules below before uploading. The example is for public reports. It uses the `file-upload` skill, which says where the
-token lives and what to do on `401`. Every report is uploaded with a **share card**, so
+token lives and what to do on `401`. Public reports include a **share card**, so
 the link shows a proper preview in Slack. The card image has to be at a public URL before
 the page can reference it, so follow this order:
 
@@ -61,5 +61,5 @@ curl -sI "$CARD_URL" | head -1
   report as published.
 
 The handover gives the URL and its visibility, whether it has a share card, the local
-path, who wrote it (Opus 5.5 inline or `report-writer`), and any gaps or caveats found
+path, who wrote it, and any gaps or caveats found
 while checking.

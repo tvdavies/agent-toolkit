@@ -67,7 +67,7 @@
    [LLE-14442](https://linear.app/lleverage/issue/LLE-14442) drew a complaint
    from its assignee). Comment only when a person must act, such as a service
    left behind that needs a re-run, and say what they need to do. Tickets follow
-   "Writing tickets" in `../workstream/references/issues.md`, with the body in
+   "Writing tickets" in `../prepare-ticket/references/issues.md`, with the body in
    `references/triage.md`:
    a short symptom title with no priority word in front (the `Urgent:` and
    `High:` lines below start your result, not the ticket title) and a few lines

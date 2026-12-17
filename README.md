@@ -41,7 +41,9 @@ rerun sync or just `node scripts/lib/repair-pi-xai-peers.mjs`. The helper respec
 
 ## Skills
 
-Use `./scripts/lib/install-skills.sh --groups core` to switch an existing machine without reinstalling Pi. Add `--dry-run` to preview. Restore the original 55 names with `./scripts/lib/install-skills.sh --groups general,personal,lleverage`. Start a fresh session after changing skills.
+When reviewing the catalogue, sample recent user requests and follow-up corrections across projects. Look for repeated decisions or procedures that agents had to rediscover. Check repository guides and host tools first. Keep product-specific steps in the product repository, conditional detail in references and repeatable commands in tested helpers. Check scheduled callers and installed paths before retiring a skill.
+
+Use `./scripts/lib/install-skills.sh --groups core` to switch an existing machine without reinstalling Pi. Add `--dry-run` to preview. Select the broader optional groups with `./scripts/lib/install-skills.sh --groups general,personal,lleverage`. Start a fresh session after changing skills.
 
 The [core selection](manifests/core-skills.json) includes `ship`, `prepare-ticket`, `linear`, `pr` and `babysit-pr`. “Ship this” takes one agreed change from discussion through verified merge. Filing a ticket, opening a PR and babysitting each stop at the requested stage.
 
@@ -86,12 +88,10 @@ the diff and asks before continuing on another model. See [`extensions/code-writ
 
 `agents/report-writer.md` is a packaged subagent pinned to Claude Opus 5.5
 (`anthropic-claude-code/claude-opus-5-5`, loaded through `extensions/anthropic-claude-code.ts`).
-It is used by the `reports` skill (`skills/general/reports`), which defines an unbranded house
-style: a stylesheet with vendored OFL fonts, a dependency-free build script with SVG charts
-and Graphviz diagrams, and a headless-Chrome render check. Any model can gather report data.
-The writer turns the brief into the document; the skill then checks it and uploads it to
-files.myslop.app with a share-card image, so every report is handed over as a link that
-unfurls properly in Slack.
+The `reports` skill works with the current model. The Pi writer is optional.
+The skill includes vendored fonts, SVG charts, Graphviz diagrams and a headless
+Chrome render check. Keep reports local unless publication is authorised.
+For approved sharing, the upload helper supports a Slack preview image.
 
 ## Extensions and agents
 

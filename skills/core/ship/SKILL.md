@@ -22,12 +22,17 @@ ticket ID alone never authorises merging.
 ## Establish scope
 
 Use the current conversation, including agreed constraints and rejected options.
-If multiple unrelated fixes are plausible, clarify which to ship. For a supplied
-issue, read it, its comments, attachments and linked work. Otherwise search
-Linear for the same symptom and reuse a matching issue or create one using
-`linear`. Link it to the session. Check for an existing branch and PR before
-starting or retrying. Resume matching work without discarding local changes.
-Stop on unresolved product decisions or conflicting ownership.
+If multiple unrelated fixes are plausible, clarify which to ship. Read the supplied
+issue, comments, attachments and linked work, or search Linear for the symptom.
+Check the target branch, open and merged PRs and existing fixes before writing.
+If the goal is already met, report the evidence and stop. Reuse a matching issue
+or create one with `linear` and link it to the session.
+
+When resuming or taking over, read the original request, later corrections and
+review findings. Compare the live base and head with local commits and dirty
+files. Preserve contributors’ work and credit. Verify what remains and resume
+at the first incomplete step. Stop on conflicting ownership or unresolved
+product decisions. A handoff cannot expand merge authority.
 
 ## Implement and review
 
@@ -39,10 +44,13 @@ rollout. Honour its escalation and pause rules.
    writer. Respect repository instructions, branch naming and scope.
 2. For a Lleverage bug, use the repository's `investigate` skill to check the
    reported cause against current evidence. Reuse verified preparation findings.
-   Reproduce the problem where possible. Implement the smallest complete fix,
+   Reproduce the problem where possible. Capture a baseline before changing
+   UI behaviour or performance. Implement the smallest complete fix,
    check neighbouring cases and add proportionate regression coverage. Review
    the final diff against the acceptance criteria. Run required checks and
    report failures accurately. Never publish known broken work as ready.
+   Repeat the same scenario after the fix. Carry material decisions, reasons
+   and supporting evidence into the issue and PR without duplicating updates.
 3. Commit, push to the intended branch and use `pr` to create or update a
    non-draft PR linked to the issue. Verify the remote head and body. For
    a PR-only request, return both links and validation results here.

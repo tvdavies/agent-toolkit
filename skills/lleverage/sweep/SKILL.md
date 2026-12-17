@@ -19,7 +19,7 @@ after a compaction:
 
 - `../workstream/references/orchestration.md`: state, the loop, capacity, the
   PR watcher, the human queue, the empty-queue procedure, and communication
-- `../workstream/references/issues.md`: writing tickets, readiness, slicing,
+- `../prepare-ticket/references/issues.md`: writing tickets, readiness, slicing,
   follow-ups, done, closeout. Every ticket a sweep creates or rewrites follows
   its "Writing tickets" rules.
 - `../workstream/references/merge-and-review.md`

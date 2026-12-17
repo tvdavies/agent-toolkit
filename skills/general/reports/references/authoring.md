@@ -8,7 +8,7 @@ title: Platform agent memory: effectiveness and performance
 standfirst: One or two sentences that tell the reader what this report found.
 eyebrow: Platform agent · Assessment
 date: 2026-10-01
-author: Tom Davies (analysis assisted by Claude)
+author: Tom Davies
 audience: Engineering and product
 data: 17 Sep – 1 Oct 2026, production telemetry
 status: Final

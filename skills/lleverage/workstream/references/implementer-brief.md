@@ -23,7 +23,7 @@ Follow ~/.local/share/agent-toolkit/skills/yolo-ticket/SKILL.md for the flow, wi
 - Set the ticket In Progress when you start (exact state name). PR titles start
   with the ticket id, so Linear links the PR; don't comment the link.
 - Anything you write on a ticket follows "Writing tickets" in
-  ~/.local/share/agent-toolkit/skills/workstream/references/issues.md: update the description
+  ~/.local/share/agent-toolkit/skills/prepare-ticket/references/issues.md: update the description
   rather than commenting, and comment only to ask or notify someone.
 - Every `gh pr`/`gh issue`/`gh api repos/...` command names its repository
   explicitly (`-R OWNER/REPO` or the full API path). Never rely on the current
