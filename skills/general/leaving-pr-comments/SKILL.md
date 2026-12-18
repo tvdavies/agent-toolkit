@@ -25,23 +25,8 @@ tone. Skip canned thanks, progress logs and generic summaries.
 Use a GitHub suggestion only for a complete replacement of the selected lines.
 Preserve indentation, literal code, links, mentions and material caveats.
 
-## Attribute agent-written comments
-
-When posting on someone's behalf, put this note above the body of each
-agent-written comment, including inline feedback and replies to bots.
-
-```md
-> [!NOTE]
-> 🤖 **<model> responding on behalf of <name or GitHub login>**
-
-<comment>
-```
-
-Use the model name reported by the runtime, or the harness name if the model
-is unavailable. Verify who you represent. Never guess either identity. Keep
-the reply outside the quote and use only one attribution. Preserve required
-review templates, severity labels and machine markers. Skip the note for
-exact bot commands, verbatim text, PR descriptions and commit messages.
+Preserve required review templates, severity labels and machine markers.
+Keep bot commands and text requested verbatim unchanged.
 
 ## Before and after posting
 
