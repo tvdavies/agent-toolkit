@@ -3,7 +3,7 @@ name: council
 description: Convene a read-only panel of strong models from different providers to score or review work, one round per call. Use when the user says "council" or asks for multi-model review or scores, and when the hill-climb skill needs judged scores.
 metadata:
   author: tvd
-  version: 2.0.0
+  version: 2.1.0
 ---
 
 # Council
@@ -14,11 +14,20 @@ work. One call is one round. The council never edits anything.
 To iterate until the council is satisfied, use the `hill-climb` skill with
 the council as its judge.
 
+## Before a code review
+
+Check open PR feedback, known issues and relevant check results. If the
+caller is already implementing changes, handle confirmed in-scope issues
+and run relevant checks before asking for review. Skip fixes to code being
+replaced. For review-only requests, assess the work as it stands and include
+outstanding issues and any unrun checks in the brief.
+
 ## Panel
 
 Use the members the user names. Otherwise take the latest flagship from each
-of three providers, for example Claude Opus, GPT Sol and Gemini Pro. Resolve
-real model IDs at run time. Do not hardcode them.
+of three providers. Claude Opus, GPT Sol and Gemini Pro are
+examples only. Resolve real model IDs at run time and report the exact model and
+provider used for each member in the thread.
 
 - **T3 Code**, including Claude Code or Codex running inside T3 Code (the
   `t3-code` tools are present): call `orchestrator_capabilities` once, then
@@ -26,8 +35,8 @@ real model IDs at run time. Do not hardcode them.
   reasoning effort). Each member is then a child thread the user can watch.
   Every round gets new delegates so no member remembers earlier rounds.
 - **Elsewhere** (plain Claude Code, Codex, Pi, headless hosts such as sal):
-  use the harness's native subagents pinned to each member's model. In Claude
-  Code, for example, the `sol-reviewer` agent runs GPT Sol.
+  use the harness's native subagents pinned to each member's model. Verify the model
+  each agent actually runs.
 
 If a member is unreachable, say so and continue with the rest. Never swap in
 a different model without saying so. A single-member round is fine when the
@@ -55,6 +64,9 @@ Give every member the same self-contained brief. Delegates have no history.
 - **Neutral labels:** in comparisons, call candidates A, B, C rather than
   "new" and "old".
 - **Leave out the target score and earlier rounds' scores.**
+- **Code reviews:** flag redundant or low-value tests. For narrow fixes or
+  UI polish with convincing verification, do not deduct points solely for
+  missing permanent tests. Tie any request for coverage to a specific risk.
 - **Read-only:** no edits, commits, pushes, PR comments or subagents.
 
 Ask for this reply:
@@ -71,11 +83,14 @@ LEDGER
 
 ## Collect
 
+Verify findings as they arrive. Keep the candidate unchanged until all
+members have finished or reported a failure. Only the caller applies fixes.
+
 - Never invent a score. Write `no score` when a member gives none.
 - Summarise as a table (a row per category, a column per member, then the
   minimum across members and the anchors' scores), then agreed findings,
   disagreements and recommended next steps. Treat a finding from two or more
-  members as strong. Check every finding yourself before acting on it.
+  members as strong.
 - Count each full pass as a round. If the work ends in a PR, put a rounds
   table in the PR description by editing it, not by posting a comment:
 

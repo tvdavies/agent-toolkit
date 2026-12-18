@@ -3,7 +3,7 @@ name: hill-climb
 description: Improve something in a loop against a score until it hits a target. Works for UI (one screen or a whole app), performance, payload or token size, eval pass rates and code quality. Frames the goal, scorer, categories and target, records a baseline, then iterates and keeps only changes that raise the score. Use when the user says "hill climb" or "climb", or asks to keep iterating until a benchmark, eval or council score reaches a target.
 metadata:
   author: tvd
-  version: 2.0.0
+  version: 2.1.0
 ---
 
 # Hill climb
@@ -121,7 +121,9 @@ For judged climbs:
   inflating.
 
 Stay in scope. Every change must serve the goal. Log unrelated suggestions as
-follow-ups.
+follow-ups. Avoid adding tests or helpers just to raise a review score.
+If review suggestions would substantially expand the PR, pause before
+implementing them and ask the user whether to include the extra work.
 
 With two goals, such as "pass every eval, then cut tokens by two-thirds",
 climb the first, make it a guard, then climb the second.
