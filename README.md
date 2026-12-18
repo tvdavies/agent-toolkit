@@ -47,7 +47,7 @@ Use `./scripts/lib/install-skills.sh --groups core` to switch an existing machin
 
 The [core selection](manifests/core-skills.json) includes `ship`, `prepare-ticket`, `linear`, `pr` and `babysit-pr`. “Ship this” takes one agreed change from discussion through verified merge. Filing a ticket, opening a PR and babysitting each stop at the requested stage.
 
-Core keeps the full library outside discovery at `~/.local/share/agent-toolkit/skills/<name>/SKILL.md`. To run a specialist workflow once, ask the agent to read that file. Older scheduled prompts pointing directly into `~/.agents/skills` or `~/.claude/skills` for optional skills should use the library path. Without core, only selected groups appear in the library.
+Core keeps the full library outside discovery at `~/.local/share/agent-toolkit/skills/<name>/SKILL.md`. To run a specialist workflow once, ask the agent to read that file. Older scheduled prompts pointing directly into `~/.agents/skills` or `~/.claude/skills` for optional skills should use the library path. Without core, the library contains the selected groups and their dependencies. The Lleverage group includes the `linear` skill for ticket workflows. Its command-line executable is `linear-cli`.
 
 Use `prepare-ticket LLE-123` to investigate and refine an issue without claiming it. Add `--no-edit` for a report only. The Lleverage repository owns `investigate` and its database, PostHog, session and workflow guides.
 

@@ -46,6 +46,12 @@ const selectedGroups = new Set(groups);
 const core = new Set(JSON.parse(fs.readFileSync(path.join(repo, "manifests/core-skills.json"), "utf8")));
 const library = path.join(home, ".local/share/agent-toolkit/skills");
 
+// Lleverage workflows call the core Linear skill's helpers directly.
+function selectedByGroup(group, name) {
+  return (group !== "core" && selectedGroups.has(group)) ||
+    (name === "linear" && selectedGroups.has("lleverage"));
+}
+
 // Validate the complete source inventory before changing anything, even when only
 // a subset is selected, so a latent cross-group duplicate cannot be installed later.
 for (const group of validGroups) {
@@ -59,7 +65,7 @@ for (const group of validGroups) {
     if (previous) throw new Error(`Duplicate skill name '${entry.name}' in groups '${previous}' and '${group}'.`);
     names.set(entry.name, group);
     if (group === "core" && !core.has(entry.name)) throw new Error(`Unknown core entry: ${entry.name}`);
-    const selected = group !== "core" && selectedGroups.has(group);
+    const selected = selectedByGroup(group, entry.name);
     if (selected || (selectedGroups.has("core") && core.has(entry.name))) {
       desired.push({ name: entry.name, target: path.join(groupDir, entry.name) });
     }
@@ -135,7 +141,7 @@ const nextLinks = desired.flatMap(({ name, target }) => destinations.map((direct
 // Scripts and explicit workflows can still use the full library outside discovery.
 if (lexists(library) && !fs.lstatSync(library).isDirectory()) throw new Error(`Expected directory: ${library}`);
 for (const [name, group] of names) {
-  if (selectedGroups.has("core") || selectedGroups.has(group))
+  if (selectedGroups.has("core") || selectedByGroup(group, name))
     nextLinks.push({ path: path.join(library, name), target: path.join(skillsRoot, group, name) });
 }
 const desiredPaths = new Set(nextLinks.map((link) => link.path));

@@ -49,7 +49,7 @@ describe("install-skills.sh", () => {
   it("installs the original catalogue on explicit rollback", async () => {
     const result = run("--groups=general,personal,lleverage");
     expect(result.exitCode, result.stderr.toString()).toBe(0);
-    const expected = [...await namesIn("general"), ...await namesIn("personal"), ...await namesIn("lleverage")].sort();
+    const expected = [...await namesIn("general"), ...await namesIn("personal"), ...await namesIn("lleverage"), "linear"].sort();
     expect(await installedNames()).toEqual(expected);
     expect(await readLink(path.join(home, ".claude", "skills"))).toBe(path.join(home, ".agents", "skills"));
     for (const name of expected) {
@@ -58,6 +58,9 @@ describe("install-skills.sh", () => {
     }
     expect(expected).not.toContain("_shared");
     expect(expected).toContain("yolo-ticket");
+    const library = path.join(home, ".local/share/agent-toolkit/skills");
+    expect(await readLink(path.join(library, "linear"))).toBe(path.join(repo, "skills/core/linear"));
+    expect(await readdir(library)).not.toContain("linear-cli");
     expect(result.stdout.toString()).toContain(`Installed ${expected.length} skills`);
     const state = JSON.parse(await readFile(path.join(home, ".local", "state", "agent-toolkit", "skill-links.json"), "utf8"));
     expect(state.groups).toEqual(["general", "personal", "lleverage"]);
@@ -77,6 +80,7 @@ describe("install-skills.sh", () => {
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     const core = JSON.parse(await readFile(path.join(repo, "manifests/core-skills.json"), "utf8"));
     expect(core).toHaveLength(15);
+    expect(core).toContain("linear");
     expect(core).toContain("prepare-ticket");
     expect(core).toContain("leaving-pr-comments");
     expect(await installedNames()).toEqual(core.sort());

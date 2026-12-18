@@ -138,7 +138,7 @@ describe("scripts/sync.sh", () => {
     const allGroups = runSync("--groups", "general,personal,lleverage");
     expect(allGroups.exitCode, allGroups.stderr.toString()).toBe(0);
     expect((await readSkillState()).groups).toEqual(["general", "personal", "lleverage"]);
-    expect(await installedSkillNames()).toContain("linear-cli");
+    expect(await installedSkillNames()).toContain("linear");
   });
 
   it("fails clearly instead of replacing malformed managed groups for this checkout", async () => {
