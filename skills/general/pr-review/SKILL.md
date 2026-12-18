@@ -347,6 +347,8 @@ bash "$SKILL_DIR/scripts/post-review.sh" \
   --verdict "$VERDICT" --pr "$PR_NUMBER" --expected-head "$HEAD_OID"
 ```
 
+Use `leaving-pr-comments` for feedback on behalf of the user. Preserve the review template, posting helper and machine markers.
+
 Pass the head actually reviewed, not a fresh SHA fetched merely to satisfy the
 posting guard. The helper rejects missing/stale heads. Automated callers may set
 `PRSMASH_REVIEW_EXPECTED_HEAD_FILE` (which a steered review moves forward) or the

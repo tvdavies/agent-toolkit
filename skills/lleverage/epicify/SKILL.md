@@ -43,8 +43,7 @@ All optional:
   `../prepare-ticket/references/issues.md` (Readiness). If one can't, it's blocked by a
   named question or spike, not quietly vague.
 - **Short and plain.** Tickets are read by people deciding whether to intervene.
-  Write them with the `writing-for-humans` skill: no preamble, no restating the
-  epic, no flowery words. Prefer a bullet to a paragraph and a link to a quote.
+  Skip the preamble and avoid restating the epic. Prefer a bullet to a paragraph and a link to a quote.
 - **Refer by name.** In anything a human reads, refer to tickets by title, linked
   to the issue. Don't leave a bare `LLE-123` as the only description of a step.
 

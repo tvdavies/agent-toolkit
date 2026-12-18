@@ -47,7 +47,8 @@ document via `issue-document.sh`. Use `upload-attachment.sh` for files.
 Never publish ticket evidence to Myslop or other public hosts. Avoid raw HTML.
 Re-read immediately before editing and preserve concurrent changes. Update the
 description for progress, decisions and repeat occurrences. Comment only for a
-specific question or necessary notification using `writing-for-humans`.
+specific question or necessary notification. Name the person, give the
+context they need and make the requested decision clear.
 Let Linear link PRs automatically through the issue ID.
 
 For research and readiness without implementation use `prepare-ticket`. For a

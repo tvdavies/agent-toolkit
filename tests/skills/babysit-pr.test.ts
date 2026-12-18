@@ -325,11 +325,11 @@ describe("babysit-pr skill", () => {
     expect(source).toContain("Apply the invocation-target order above before any branch lookup");
   });
 
-  it("requires shared readiness, human writing, dedicated worktrees, and no merge", () => {
+  it("requires shared readiness, PR comment guidance, dedicated worktrees, and no merge", () => {
     const source = readPolicy();
     expect(source).toContain("../_shared/pr-readiness/PROTOCOL.md");
     expect(source).toContain("../worktrees/SKILL.md");
-    expect(source).toContain("load the installed `writing-for-humans` skill by name");
+    expect(source).toContain("load the installed `leaving-pr-comments` skill by name");
     expect(source).toContain("worktree_list");
     expect(source).toContain("worktree_adopt");
     expect(source).toContain("worktree_new");

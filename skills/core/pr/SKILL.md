@@ -5,6 +5,8 @@ description: Write, open or update a pull request in Tom's style, including Line
 
 # Pull requests
 
+Use `leaving-pr-comments` for discussion and replies. Keep comment attribution out of the PR description.
+
 Read the diff against the intended base, repository template and linked issue.
 Check for an existing PR on this head. Preserve reviewers' context and any
 user-written sections on updates. Use the host's native PR tools when available.

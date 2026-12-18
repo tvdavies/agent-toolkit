@@ -60,7 +60,7 @@ repeating them.
 - **Update the description, not the comments.** When the status, a verdict, a
   decision or "what changed" moves on, edit the description; Linear keeps its
   history. Comment only to ask a named person a real question or to notify
-  someone who needs a ping, and write it with `writing-for-humans`. Don't comment
+  someone who needs a ping. Don't comment
   a PR link: Linear links PRs whose branch or title carries the ticket ID.
   Another occurrence of a known problem is an update too: tally it in the
   description (Follow-ups, step 2), never a comment of its own.

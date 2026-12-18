@@ -59,7 +59,7 @@ size and the evidence link. Set known estimates and blocker relations. Only
 mark a confirmed duplicate with its canonical link. Leave other workflow states
 unchanged outside the sweep. Use `../../core/linear/scripts/followup.sh --parent ID`
 only for an authorised split. Comment only for a necessary named question or
-notification, following `writing-for-humans`.
+notification. Keep it brief and state the decision needed.
 
 Return the verdict, issue link, concise findings, open questions and edits
 made or proposed. For workstreams and sweeps include size, affected files,

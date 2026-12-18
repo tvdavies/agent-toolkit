@@ -57,7 +57,7 @@ Use the same reference for complex conflicts and interrupted pushes.
    protected branch or retarget. Verify the remote SHA and mergeability.
    Reconcile uncertain outcomes before retrying. Publish safe fixes before
    waiting. Each push invalidates readiness.
-5. Before posting, load the installed `writing-for-humans` skill by name.
+5. Before posting, load the installed `leaving-pr-comments` skill by name.
    End every review thread, human or bot, with a reply and a resolve.
    For fixes, wait until the commit is visible remotely. Acknowledge advice
    or explain declines. Leave only unanswered `discuss` questions open.
