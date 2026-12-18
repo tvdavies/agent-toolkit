@@ -7,7 +7,7 @@ description: Build the weekly review deck for a Linear initiative as a Lleverage
 
 One fixed deck, built every week for any Linear initiative, so reviewers learn where to look and the weeks compare. The scripts do the counting and the layout; you write the words.
 
-Depends on the `lleverage-presentations` skill (brand kit, `new.mjs`, `render.mjs`) and the `linear-cli` skill (auth). Both must be installed. Run `lleverage-presentations/scripts/sync.sh` first so the brand kit cache is current.
+Depends on the `lleverage-presentations` skill (brand kit, `new.mjs`, `render.mjs`) and an authenticated `linear-cli` executable. Run `lleverage-presentations/scripts/sync.sh` first so the brand kit cache is current.
 
 ## The deck
 

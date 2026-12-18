@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const root = resolve(import.meta.dir, "../..");
-const script = join(root, "skills/lleverage/linear-cli/scripts/start-issue.sh");
+const script = join(root, "skills/core/linear/scripts/start-issue.sh");
 const temporary: string[] = [];
 afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
@@ -91,7 +91,7 @@ const isCall = (call: string[], group: string, action: string) => call[0] === gr
 
 describe("Linear start wrapper", () => {
   it("documents the unsafe shortcut without recommending it as an executable command", () => {
-    const skill = readFileSync(join(root, "skills/lleverage/linear-cli/SKILL.md"), "utf8");
+    const skill = readFileSync(join(root, "skills/core/linear/references/cli.md"), "utf8");
     const commands = [...skill.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1]).join("\n");
     expect(skill).toContain("Do **not** use `linear-cli issues start`");
     expect(commands).not.toContain("linear-cli issues start");

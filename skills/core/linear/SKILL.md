@@ -5,16 +5,15 @@ description: Browse, search, triage, create and update Linear issues, projects a
 
 # Linear
 
-Use a connected Linear tool when available or `linear-cli`. The toolkit's
-ticket evidence and follow-up helpers live in `~/.local/share/agent-toolkit/skills/linear/scripts`.
-Other CLI helpers remain in `~/.local/share/agent-toolkit/skills/linear-cli/scripts`.
-Use the CLI skill for syntax, cycle mutations, media extraction
-and troubleshooting. Keep writes within the requested scope.
+Use a connected Linear tool when available or `linear-cli`. For CLI details,
+cycle mutations and troubleshooting, see [CLI reference](references/cli.md).
+Resolve helper names under `scripts/` in this skill's physical directory.
+Keep writes within the requested scope.
 
 ## Find the work
 
 - Start with an issue ID or URL. Read the current description, links, comments,
-  documents and relevant attachments. Use `bash scripts/get-issue-context.sh` from this skill for media.
+  documents and relevant attachments. Use `get-issue-context.sh --comments ID` for media.
 - Otherwise search by symptom, component and synonyms. Check closed issues
   and linked PRs before filing a duplicate. Compare scope and affected versions.
 - For lists, apply team, project, cycle, state and assignee filters as requested.

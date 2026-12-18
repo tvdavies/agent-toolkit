@@ -79,7 +79,7 @@ Resolve exactly one ticket identifier before proceeding.
    The helper retries uncached direct lookup and falls back to an exact team-key
    and issue-number GraphQL query. Read the title, description, comments,
    acceptance criteria, branch name, state, priority, assignee, and URL.
-3. If the `linear-cli` skill is available, load it and follow its media-retrieval
+3. If the `linear` skill is available, load it and follow its media-retrieval
    guidance. Inspect every screenshot, recording, transcript, and relevant
    attachment in the description and comments. Do not infer visual behaviour
    from filenames.

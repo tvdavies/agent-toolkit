@@ -81,7 +81,8 @@ describe("install-skills.sh", () => {
     expect(await installedNames()).toEqual(core.sort());
     expect(await readLink(fresh)).toBe(path.join(home, ".agents/skills"));
     expect((await readdir(existing)).sort()).toEqual([...core, "mine"].sort());
-    for (const file of ["linear-cli/scripts/quick-create.sh", "workstream/scripts/followup.sh", "yolo-ticket/SKILL.md"]) {
+    expect(await readdir(path.join(home, ".local/share/agent-toolkit/skills"))).not.toContain("linear-cli");
+    for (const file of ["linear/references/cli.md", "linear/scripts/quick-create.sh", "linear/scripts/start-issue.sh", "workstream/scripts/followup.sh", "yolo-ticket/SKILL.md"]) {
       expect(await Bun.file(path.join(home, ".local/share/agent-toolkit/skills", file)).exists()).toBe(true);
     }
     expect(run().exitCode).toBe(0);

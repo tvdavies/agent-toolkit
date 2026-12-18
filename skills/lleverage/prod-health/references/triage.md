@@ -102,7 +102,7 @@ Evidence: [<ID> prod-health evidence](<Linear document URL>)
 ```
 
 Put the evidence in a Linear document on the issue
-(`bash ~/.local/share/agent-toolkit/skills/linear-cli/scripts/issue-document.sh ID evidence.md -T "ID prod-health evidence"`):
+(`bash ~/.local/share/agent-toolkit/skills/linear/scripts/issue-document.sh ID evidence.md -T "ID prod-health evidence"`):
 
 ```markdown
 **prod-health, <env>, <start>–<end> UTC**

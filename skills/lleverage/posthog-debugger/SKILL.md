@@ -34,7 +34,7 @@ Do not print the API key or commit it to the repo.
 ## Important Agent Conventions
 
 - Prefer starting from a Linear ticket ID when provided, e.g. `LLE-9843`.
-- Use the `linear-cli` skill conventions for reading tickets: `linear-cli issues get <id> --output json --compact --no-pager --quiet`.
+- Use the `linear` skill conventions for reading tickets: `linear-cli issues get <id> --output json --compact --no-pager --quiet`.
 - Extract PostHog replay URLs from ticket descriptions and comments.
 - Never expose raw secrets in output.
 - When reporting findings, include:
