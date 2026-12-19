@@ -79,8 +79,11 @@ describe("install-skills.sh", () => {
     const result = run();
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     const core = JSON.parse(await readFile(path.join(repo, "manifests/core-skills.json"), "utf8"));
-    expect(core).toHaveLength(15);
+    expect(core).toHaveLength(18);
     expect(core).toContain("linear");
+    expect(core).toContain("ready-pr");
+    expect(core).toContain("council");
+    expect(core).toContain("improvement-swarm");
     expect(core).toContain("prepare-ticket");
     expect(core).toContain("leaving-pr-comments");
     expect(await installedNames()).toEqual(core.sort());

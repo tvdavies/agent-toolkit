@@ -1,5 +1,6 @@
 [
-  "ship", "prepare-ticket", "babysit-pr", "linear", "pr",
+  "ship", "ready-pr", "prepare-ticket", "babysit-pr", "linear", "pr",
+  "council", "improvement-swarm",
   "file-upload", "leaving-pr-comments", "reports", "slack",
   "1password", "lleverage-gcloud", "lleverage-prod-access",
   "lleverage-browser-access", "prod-health", "local-dev-services"

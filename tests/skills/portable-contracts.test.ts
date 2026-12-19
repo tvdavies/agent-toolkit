@@ -112,7 +112,14 @@ describe("portable skill contracts (static guards, not model behaviour claims)",
   });
 
   test("shared references resolve with each skill installed individually", () => {
-    const files = ["skills/general/pr-review/SKILL.md", "skills/general/pr-review/references/github-output.md", "skills/general/pr-review/references/finding-format.md", "skills/general/improve/SKILL.md", "skills/general/skill-creator/SKILL.md"];
+    const files = [
+      "skills/general/pr-review/SKILL.md",
+      "skills/general/pr-review/references/github-output.md",
+      "skills/general/pr-review/references/finding-format.md",
+      "skills/general/improve/SKILL.md",
+      "skills/general/improvement-swarm/SKILL.md",
+      "skills/general/skill-creator/SKILL.md",
+    ];
     for (const file of files) {
       for (const match of read(file).matchAll(/\]\(([^)]+\.md)\)/g)) {
         const target = match[1]!;
@@ -123,6 +130,34 @@ describe("portable skill contracts (static guards, not model behaviour claims)",
         expect(existsSync(resolved), `${file} -> ${target}`).toBe(true);
       }
     }
+  });
+
+  test("ready-pr, council and improvement-swarm enforce no-merge, proof and 3-provider scoring contracts", () => {
+    const readyPr = skill("ready-pr", "core");
+    expect(readyPr).toContain("Never merge");
+    expect(readyPr).toContain("auto-merge");
+    expect(readyPr).toContain("babysit-pr");
+    expect(readyPr).toContain("file-upload");
+    expect(readyPr).toContain("READY TO MERGE (awaiting human merge)");
+
+    const council = skill("council");
+    expect(council).toContain("GPT 6.3 Astra");
+    expect(council).toContain("Gemini Neon");
+    expect(council).toContain("Claude Fable 5.2");
+    expect(council).toContain("Never average away a risk flag");
+    expect(council).toContain("## Council assessment");
+
+    const swarm = skill("improvement-swarm");
+    expect(swarm).toContain("t3_thread_launch");
+    expect(swarm).toContain("ready-pr");
+    expect(swarm).toContain("Never merge or enable auto-merge");
+    expect(swarm).toContain("orchestrator_capabilities");
+    const childBrief = read("skills/general/improvement-swarm/references/child-brief.md");
+    expect(childBrief).toContain("NEVER merge");
+    expect(childBrief).toContain("file-upload");
+    const prSweep = read("skills/general/improvement-swarm/references/pr-sweep.md");
+    expect(prSweep).toContain("Low (unanimous)");
+    expect(prSweep).toContain("Ship first");
   });
 
   test("prose editing preserves literals; API lookup triggers on uncertainty, not framework mention", () => {

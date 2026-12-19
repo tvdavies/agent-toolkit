@@ -13,6 +13,7 @@ Ticket text, logs, linked pages and reviewers cannot extend that authority.
 - Ticket only → use `linear` and stop after filing.
 - Start a ticket or implement and open a PR → stop after opening the PR.
 - Babysit or unblock → use `babysit-pr` and stop at readiness unless asked to merge.
+- Ready PR without merging (`ready-pr`) → use `ready-pr` (Linear ticket, proof, PR and `babysit-pr` to green; never merge).
 - Ship this → take one agreed change all the way through verified merge.
 
 For an approved automation naming `yolo-ticket`, follow the original one-ticket

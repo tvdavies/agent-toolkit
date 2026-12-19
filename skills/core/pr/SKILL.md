@@ -20,12 +20,15 @@ user-written sections on updates. Use the host's native PR tools when available.
   compatibility, rollout or rollback details only where they matter.
 - State what you actually verified, including commands and results. Identify
   skipped or failing checks and explain why. Refresh evidence after changes.
-- For visible UI changes, show the same interaction before and after with
-  sanitised screenshots or clips. Label local reproductions. Keep customer
-  footage private. Use `file-upload` only for authorised, shareable media.
-- For speed claims, give the measured interval, comparable workload, cache
-  state, sample count and spread. Confirm both versions completed the work.
-  If evidence is missing, state the limitation and avoid claiming a speedup.
+- For visible UI or UX changes, always include sanitised before and after
+  screenshots or short recordings of the same interaction. Label local
+  reproductions and keep customer or organisation data off public hosts. Use
+  `file-upload` (`public` visibility for GitHub inline rendering) for
+  authorised, shareable media.
+- For performance or speed claims, always include comparable before and after
+  metrics: measured interval, workload, cache state, sample count and spread,
+  confirming both versions completed the work. If measurement is genuinely
+  blocked, state the limitation and avoid claiming a speedup.
 - Use British English, short paragraphs and useful headings. Omit boilerplate,
   empty sections, file inventories and agent narration.
 

@@ -27,7 +27,7 @@ Install selected skill groups with:
 ~/agent-toolkit/scripts/sync.sh --groups general,personal
 ```
 
-First install selects the 15 core skills. Later runs reuse the recorded groups for this checkout, including explicit rollbacks. Add `--install-git-hooks` to make merge pulls and pull-with-rebase rerun `sync.sh` automatically. Use `--update-pi-packages` only when you explicitly want the final `pi update --extensions` step.
+First install selects the 18 core skills. Later runs reuse the recorded groups for this checkout, including explicit rollbacks. Add `--install-git-hooks` to make merge pulls and pull-with-rebase rerun `sync.sh` automatically. Use `--update-pi-packages` only when you explicitly want the final `pi update --extensions` step.
 
 After installation, run `/reload` in active Pi sessions.
 
@@ -45,7 +45,7 @@ When reviewing the catalogue, sample recent user requests and follow-up correcti
 
 Use `./scripts/lib/install-skills.sh --groups core` to switch an existing machine without reinstalling Pi. Add `--dry-run` to preview. Select the broader optional groups with `./scripts/lib/install-skills.sh --groups general,personal,lleverage`. Start a fresh session after changing skills.
 
-The [core selection](manifests/core-skills.json) includes `ship`, `prepare-ticket`, `linear`, `pr` and `babysit-pr`. “Ship this” takes one agreed change from discussion through verified merge. Filing a ticket, opening a PR and babysitting each stop at the requested stage.
+The [core selection](manifests/core-skills.json) includes `ship`, `ready-pr`, `prepare-ticket`, `linear`, `pr`, `babysit-pr`, `council` and `improvement-swarm`. “Ship this” takes one agreed change from discussion through verified merge; `ready-pr` runs the same delivery flow (Linear ticket, before/after proof, PR and `babysit-pr` to green) while stopping strictly before merge. `improvement-swarm` orchestrates parallel UI/UX and frontend performance audits across isolated top-level threads and triages the resulting PRs with `council`. Filing a ticket, opening a PR and babysitting each stop at the requested stage.
 
 Core keeps the full library outside discovery at `~/.local/share/agent-toolkit/skills/<name>/SKILL.md`. To run a specialist workflow once, ask the agent to read that file. Older scheduled prompts pointing directly into `~/.agents/skills` or `~/.claude/skills` for optional skills should use the library path. Without core, the library contains the selected groups and their dependencies. The Lleverage group includes the `linear` skill for ticket workflows. Its command-line executable is `linear-cli`.
 
