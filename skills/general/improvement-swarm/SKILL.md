@@ -1,6 +1,6 @@
 ---
 name: improvement-swarm
-description: Orchestrate a parallel improvement swarm for UI/UX and frontend performance (or run a standalone PR sweep). Audits a target area, spawns one isolated top-level T3 thread per vetted finding running ready-pr (Linear ticket, mandatory before/after visual or perf proof, green PR without merging), then convenes the council (GPT 6.3 Astra, Gemini Neon, Claude Fable 5.2) to score every PR on impact and risk and produce a Ship / Hold / Drop triage dashboard. Use when asked to run a UI/UX or performance swarm, find and fix improvements in parallel, or sweep and score swarm PRs.
+description: Orchestrate a parallel improvement swarm for UI/UX and frontend performance (or run a standalone PR sweep). Audits a target area, spawns one isolated top-level T3 thread per vetted finding running ready-pr (Linear ticket, mandatory before/after visual or perf proof, green PR without merging), then convenes the council (GPT 6.3 Astra, Gemini Neon, Claude Opus 5.6) to score every PR on impact and risk and produce a Ship / Hold / Drop triage dashboard. Use when asked to run a UI/UX or performance swarm, find and fix improvements in parallel, or sweep and score swarm PRs.
 metadata:
   author: tvd
   version: 1.0.0
@@ -146,7 +146,7 @@ procedure:
    default three-provider panel resolved via `orchestrator_capabilities`:
    - **GPT 6.3 Astra** (`codex` / `gpt-6.3-astra`, high reasoning effort)
    - **Gemini Neon** (`antigravity` / `gemini-4-neon`, high thought level)
-   - **Claude Fable 5.2** (`claudeAgent` / `claude-fable-5-2`, high effort)
+   - **Claude Opus 5.6** (`claudeAgent` / `claude-opus-5-6`, high effort)
    Score 2–3 PRs at a time so provider concurrency stays bounded.
 3. Enforce the evidence gate (missing/weak screenshots, video or perf metrics
    block `Ship first`) and conservative risk aggregation (unanimous `low` risk

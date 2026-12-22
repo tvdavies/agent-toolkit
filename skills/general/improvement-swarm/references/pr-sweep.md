@@ -37,8 +37,8 @@ Follow the `council` skill (**Mode 2: PR impact and risk triage**).
      `options: { reasoningEffort: "high" }`
    - **Gemini Neon** — `providerInstanceId: "antigravity"`,
      `model: "gemini-4-neon"`, `options: { thought_level: "high" }`
-   - **Claude Fable 5.2** — `providerInstanceId: "claudeAgent"`,
-     `model: "claude-fable-5-2"`, `options: { effort: "high" }`
+   - **Claude Opus 5.6** — `providerInstanceId: "claudeAgent"`,
+     `model: "claude-opus-5-6"`, `options: { effort: "high" }`
 3. **Self + two delegates:** if this parent orchestrator is already running as
    one of those three models (and did not write the PRs itself), perform your
    own independent pass and delegate only the other two models in parallel via
@@ -96,7 +96,7 @@ never post a PR comment):
 | --- | --- | --- | --- | --- | --- |
 | GPT 6.3 Astra | High | Low | Verified | Ship | Concise reason |
 | Gemini Neon | High | Low | Verified | Ship | Concise reason |
-| Claude Fable 5.2 | Medium | Low | Verified | Ship | Concise reason |
+| Claude Opus 5.6 | Medium | Low | Verified | Ship | Concise reason |
 ```
 
 ## 4. Present the Swarm Triage Dashboard
@@ -108,12 +108,12 @@ first**, **Review / Hold**, **Drop / Close**):
 ## Swarm PR Sweep
 
 ### Ship first (unanimous low risk, verified proof, all green)
-| # | PR | Thread | Linear | Impact (A / N / F) | Risk (A / N / F) | Proof | Merge order / notes |
+| # | PR | Thread | Linear | Impact (A / N / O) | Risk (A / N / O) | Proof | Merge order / notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | #1234 ... | <verbatim thread link> | LLE-123 | High (H/H/M) | Low (L/L/L) | Verified (before/after clip) | Independent |
 
 ### Review / Hold
-| # | PR | Thread | Linear | Impact (A / N / F) | Risk (A / N / F) | Proof | Why held |
+| # | PR | Thread | Linear | Impact (A / N / O) | Risk (A / N / O) | Proof | Why held |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 
 ### Drop / Close
@@ -121,7 +121,7 @@ first**, **Review / Hold**, **Drop / Close**):
 | --- | --- | --- | --- | --- |
 ```
 
-(`A / N / F` = GPT 6.3 Astra / Gemini Neon / Claude Fable 5.2; adjust initials
+(`A / N / O` = GPT 6.3 Astra / Gemini Neon / Claude Opus 5.6; adjust initials
 if the user chose a custom panel.)
 
 Include:

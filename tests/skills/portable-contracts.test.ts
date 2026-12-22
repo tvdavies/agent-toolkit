@@ -143,7 +143,7 @@ describe("portable skill contracts (static guards, not model behaviour claims)",
     const council = skill("council");
     expect(council).toContain("GPT 6.3 Astra");
     expect(council).toContain("Gemini Neon");
-    expect(council).toContain("Claude Fable 5.2");
+    expect(council).toContain("Claude Opus 5.6");
     expect(council).toContain("Never average away a risk flag");
     expect(council).toContain("## Council assessment");
 

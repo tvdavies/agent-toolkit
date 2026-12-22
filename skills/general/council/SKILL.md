@@ -1,6 +1,6 @@
 ---
 name: council
-description: Convene a read-only panel of strong models from different providers (default GPT 6.3 Astra, Gemini Neon and Claude Fable 5.2) to score or review work, or to rate PRs on impact (low/medium/high), risk (low/medium/high) and proof quality. Use when the user says "council", asks for multi-model review or scores, runs PR impact/risk triage, or when hill-climb or improvement-swarm needs judged scores.
+description: Convene a read-only panel of strong models from different providers (default GPT 6.3 Astra, Gemini Neon and Claude Opus 5.6) to score or review work, or to rate PRs on impact (low/medium/high), risk (low/medium/high) and proof quality. Use when the user says "council", asks for multi-model review or scores, runs PR impact/risk triage, or when hill-climb or improvement-swarm needs judged scores.
 metadata:
   author: tvd
   version: 2.2.0
@@ -33,7 +33,7 @@ exact model and provider used for each member:
 | --- | --- | --- | --- |
 | OpenAI / Codex | **GPT 6.3 Astra** | `codex` / `gpt-6.3-astra` | `reasoningEffort: "high"` |
 | Google / Antigravity | **Gemini Neon** | `antigravity` / `gemini-4-neon` | `thought_level: "high"` |
-| Anthropic / Claude | **Claude Fable 5.2** | `claudeAgent` / `claude-fable-5-2` | `effort: "high"` |
+| Anthropic / Claude | **Claude Opus 5.6** | `claudeAgent` / `claude-opus-5-6` | `effort: "high"` |
 
 - **T3 Code**, including Claude Code or Codex running inside T3 Code (the
   `t3-code` tools are present): call `orchestrator_capabilities` once, confirm
@@ -174,7 +174,7 @@ For numeric rounds:
 | --- | --- | --- |
 | GPT 6.3 Astra | 8/10 | 9.5/10 |
 | Gemini Neon | 7/10 | 9/10 |
-| Claude Fable 5.2 | 7/10 | 9/10 |
+| Claude Opus 5.6 | 7/10 | 9/10 |
 ```
 
 When categories were scored, add the final round's members × categories
@@ -191,5 +191,5 @@ For PR impact and risk triage:
 | --- | --- | --- | --- | --- | --- |
 | GPT 6.3 Astra | High | Low | Verified | Ship | ... |
 | Gemini Neon | High | Low | Verified | Ship | ... |
-| Claude Fable 5.2 | Medium | Low | Verified | Ship | ... |
+| Claude Opus 5.6 | Medium | Low | Verified | Ship | ... |
 ```
