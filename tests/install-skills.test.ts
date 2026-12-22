@@ -79,7 +79,9 @@ describe("install-skills.sh", () => {
     const result = run();
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     const core = JSON.parse(await readFile(path.join(repo, "manifests/core-skills.json"), "utf8"));
-    expect(core).toHaveLength(18);
+    expect(core).toHaveLength(19);
+    expect(core).toContain("take-over");
+    expect(await readLink(path.join(home, ".agents/skills/take-over"))).toBe(path.join(repo, "skills/core/take-over"));
     expect(core).toContain("linear");
     expect(core).toContain("ready-pr");
     expect(core).toContain("council");

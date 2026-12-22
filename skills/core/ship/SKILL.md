@@ -29,9 +29,10 @@ Check the target branch, open and merged PRs and existing fixes before writing.
 If the goal is already met, report the evidence and stop. Reuse a matching issue
 or create one with `linear` and link it to the session.
 
-When resuming or taking over, read the original request, later corrections and
-review findings. Compare the live base and head with local commits and dirty
-files. Preserve contributors’ work and credit. Verify what remains and resume
+For an explicit takeover, apply the discovery and adoption steps in `take-over`
+once, keeping the requested stopping point. When resuming, read the original
+request, later corrections and review findings. Compare the live base and
+head with local commits and dirty files. Preserve contributors’ work and credit. Verify what remains and resume
 at the first incomplete step. Stop on conflicting ownership or unresolved
 product decisions. A handoff cannot expand merge authority.
 
@@ -40,9 +41,11 @@ product decisions. A handoff cannot expand merge authority.
 For unattended Lleverage delivery, follow `prod-health` at the start and after
 rollout. Honour its escalation and pause rules.
 
-1. Use `linear` to assign the issue and verify In Progress. Reuse the correct
-   dedicated worktree or create one from the current target branch. Keep one
-   writer. Respect repository instructions, branch naming and scope.
+1. Use `linear` to assign the issue and verify In Progress. For a takeover
+   already in review, verify assignment and preserve the review state. Adopt
+   the existing PR head in a dedicated worktree. Start new branches from the
+   current target branch. Keep one writer. Respect repository instructions,
+   branch naming and scope.
 2. For a Lleverage bug, use the repository's `investigate` skill to check the
    reported cause against current evidence. Reuse verified preparation findings.
    Reproduce the problem where possible. Capture a baseline before changing
