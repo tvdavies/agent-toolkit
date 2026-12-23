@@ -251,9 +251,11 @@ repos/OWNER/REPO/rules/branches/BRANCH`) at Phase 4 and stop `BLOCKED` if it no
 longer matches.
 
 - **lleverage-ai/lleverage** (`main`): no code owners. A merge needs one approving
-  review (Cerbie's, `cerbieai[bot]`, counts), the `ci (lleverage)` check, every
+  review (Cerbie's, `cerbieai[bot]`, counts), the `gate` check (GitHub Actions
+  `ci` workflow; it replaced Cloud Build's `ci (lleverage)` on 10 Nov 2026), every
   review thread resolved, and approval of the last push; a push dismisses earlier
-  approvals, and the only allowed method is squash. Cerbie reviews each new head
+  approvals, the only allowed method is squash, and auto-merge goes through the
+  squash merge queue. Cerbie reviews each new head
   by itself. When Cerbie requests changes, handle them as babysit-pr says (fix,
   validate, push, reply, resolve), then keep watching for Cerbie's review of the
   new head. Repeat until Cerbie approves the current head; that approval is the

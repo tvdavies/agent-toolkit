@@ -58,6 +58,10 @@ describe("yolo-ticket skill", () => {
     expect(skill).toContain("then **merge commit**");
     expect(skill).toContain("`--squash`, `--rebase`, or `--merge`");
     expect(skill).toContain("gh pr merge PR_NUMBER --repo OWNER/REPO --auto METHOD_FLAG");
+    // lleverage's ruleset requires `gate` since 10 Nov 2026; naming the disabled Cloud Build
+    // check made workers stop on a mismatch (TASK-14106, TASK-14158, TASK-14220).
+    expect(skill).toContain("the `gate` check (GitHub Actions");
+    expect(skill).not.toContain("the `ci (lleverage)` check");
     expect(skill).toContain('--match-head-commit "$READY_HEAD"');
     expect(skill).toContain("repository protections or merge-queue");
     expect(skill).toContain("use exactly one selected");
