@@ -25,6 +25,14 @@ PREFLIGHT_TIMEOUT=${LLEVERAGE_KUBE_PREFLIGHT_TIMEOUT:-20}
 ANN=lleverage.ai/deploy-freeze-automated
 ANN_REASON=lleverage.ai/deploy-freeze-reason
 ANN_UNTIL=lleverage.ai/deploy-freeze-until
+ANN_SINCE=lleverage.ai/deploy-freeze-since
+# First deployments of new organisations during a freeze (LLE-22968). On the
+# organisations ApplicationSet, pause records the frozen baseline here as JSON
+# ({revision, images, template, since}) or {"off": "<reason>"}.
+ANN_FIRST=lleverage.ai/deploy-freeze-first-deploy
+CLAIM_PREFIX=deploy-freeze-first-deploy
+FIRST_DEPLOY_TIMEOUT=${DEPLOY_FREEZE_FIRST_DEPLOY_TIMEOUT:-600}
+FIRST_DEPLOY_POLL=${DEPLOY_FREEZE_FIRST_DEPLOY_POLL:-10}
 ENV=production
 
 usage() {
@@ -33,8 +41,11 @@ Usage: deploy-freeze.sh <command> [--env production|staging] [options]
 
 Commands:
   status                     Show freeze state of each ApplicationSet and app auto-sync counts
-  pause [--until "TIME ZONE"] [--reason TEXT]
+  pause [--until "TIME ZONE"] [--reason TEXT] [--no-first-deploy]
                              Remove auto-sync from every ApplicationSet template.
+                             Records the frozen organisation baseline (overlay revision,
+                             workflow-service images, template hash) and, unless
+                             --no-first-deploy, schedules `first-deploy` every 2 minutes.
                              --until schedules `resume` with a systemd user timer. It must
                              name its time zone or offset; a bare time is refused, e.g.
                                --until "2026-12-02 17:00 Europe/London"
@@ -43,6 +54,11 @@ Commands:
                                --until "17:00 UTC"   (today, by this host's date)
   resume                     Restore the saved auto-sync policy and cancel any scheduled resume
   sync <application>         One-off sync of a single app during a freeze (urgent fixes)
+  first-deploy [<application>]
+                             First deployment of new organisations created during the
+                             freeze, pinned to the frozen overlay and image. Each app is
+                             deployed at most once (durable claim); anything uncertain is
+                             refused and left for manual review. No app: scan them all.
 
 Env (cluster access through Sal's Dex OIDC kubeconfig; no static admin fallback):
   LLEVERAGE_KUBECONFIG    kubeconfig (default ~/.kube/sal-oidc.yaml)
@@ -109,12 +125,13 @@ kube_preflight() {
 
 CMD=${1:-}; [ -n "$CMD" ] || { usage; exit 1; }; shift
 case "$CMD" in -h|--help|help) usage; exit 0 ;; esac
-UNTIL="" REASON="" APP=""
+UNTIL="" REASON="" APP="" FIRST_DEPLOY=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENV=$2; shift 2 ;;
     --until) UNTIL=$2; shift 2 ;;
     --reason) REASON=$2; shift 2 ;;
+    --no-first-deploy) FIRST_DEPLOY=0; shift ;;
     --from-timer) FROM_TIMER=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) die "unknown option $1" ;;
@@ -133,6 +150,8 @@ CTX=${CTX_TEMPLATE//<env>/$ENV}
 kube_preflight
 K() { kubectl --context "$CTX" --request-timeout=30s -n argocd "$@" </dev/null; }
 UNIT=deploy-freeze-resume-$ENV
+FIRST_UNIT=deploy-freeze-first-deploy-$ENV
+ORG_APPSET=organisations-$ENV
 
 appsets() { K get applicationsets -o json; }
 
@@ -148,6 +167,12 @@ status() {
     (.items | length) as $all
     | ([.items[] | select(.spec.syncPolicy.automated != null)] | length) as $auto
     | "Applications with auto-sync: \($auto)/\($all)"'
+  appsets | jq -r --arg n "$ORG_APPSET" --arg f "$ANN_FIRST" '.items[] | select(.metadata.name == $n)
+    | .metadata.annotations[$f] // empty | fromjson
+    | "First deployments of new organisations: "
+      + (if .off then "off (" + .off + ")" else "on, pinned to overlay " + .revision + ", images " + (.images | keys | join(", ")) end)' 2>/dev/null || true
+  K get configmaps -l app.kubernetes.io/managed-by=deploy-freeze -o json 2>/dev/null | jq -r '
+    .items[] | "  claim \(.metadata.name): \(.data.state) (\(.data.application), \(.data.updatedAt)\(if .data.note then ", " + .data.note else "" end))"' 2>/dev/null || true
   if systemctl --user list-timers --all --no-legend "$UNIT.timer" 2>/dev/null | grep -q .; then
     echo "Scheduled resume:"; systemctl --user list-timers --all --no-legend "$UNIT.timer"
     local next epoch
@@ -171,8 +196,43 @@ schedule_resume() {
   echo "Resume scheduled for $(show_time "$epoch") (systemd user unit $UNIT; logs: journalctl --user -u $UNIT)"
 }
 
+# template_hash APPSET_JSON: hash of the template with auto-sync removed, so it
+# is the same before and after the freeze patch and any later edit shows as drift.
+template_hash() { jq -cS '.spec.template | del(.spec.syncPolicy.automated)' <<<"$1" | sha256sum | cut -d' ' -f1; }
+
+# capture_baseline APPSET_JSON SINCE: the frozen runtime of the organisations
+# ApplicationSet, from its Synced and Healthy apps. Synced means the live
+# workflow-service image is the one in the app spec. It needs one overlay
+# revision across those apps; anything missing or mixed turns first deployments
+# off for this freeze rather than guessing.
+capture_baseline() {
+  local as=$1 since=$2 uid apps
+  uid=$(jq -r '.metadata.uid' <<<"$as")
+  apps=$(K get applications -o json) || { jq -nc '{off: "could not list applications at freeze start"}'; return; }
+  jq -c --arg uid "$uid" --arg t "$(template_hash "$as")" --arg since "$since" '
+    [.items[] | select(any(.metadata.ownerReferences[]?; .kind == "ApplicationSet" and .uid == $uid))
+      | select(.status.sync.status == "Synced" and .status.health.status == "Healthy")] as $live
+    | ([$live[].status.sync.revision] | unique) as $revs
+    | ([$live[] | [.spec.source.kustomize.images[]? | select(startswith("workflow-service=")) | sub("^workflow-service="; "")]
+        | if length == 1 then .[0] else null end]) as $imgs
+    | if ($live | length) == 0 then {off: "no Synced and Healthy organisation apps at freeze start"}
+      elif ($revs | length) != 1 or $revs[0] == null then {off: "organisation apps were on mixed overlay revisions at freeze start"}
+      elif any($imgs[]; . == null) then {off: "an organisation app had no single workflow-service image at freeze start"}
+      else {revision: $revs[0], images: ($imgs | group_by(.) | map({key: .[0], value: length}) | from_entries),
+            template: $t, since: $since} end' <<<"$apps"
+}
+
+schedule_first_deploy() {
+  systemctl --user stop "$FIRST_UNIT.timer" 2>/dev/null || true
+  systemd-run --user --unit="$FIRST_UNIT" --on-calendar='*:0/2' \
+    --setenv=PATH="$PATH" --setenv=LLEVERAGE_KUBECONFIG="$KUBECONFIG" --setenv=LLEVERAGE_KUBE_CONTEXT="$CTX" \
+    "$SELF" first-deploy --env "$ENV" --from-timer >/dev/null
+  echo "First deployments of new organisations: checked every 2 minutes (systemd user unit $FIRST_UNIT; logs: journalctl --user -u $FIRST_UNIT)"
+}
+
 pause() {
-  local until_label=""
+  local until_label="" since first_on=0
+  since=$(TZ=UTC date '+%FT%TZ')
   [ -n "$UNTIL" ] && until_label=$(TZ=UTC date -d "@$UNTIL_EPOCH" '+%FT%TZ')
   local names; names=$(appsets | jq -r '.items[].metadata.name')
   [ -n "$names" ] || die "no ApplicationSets found in $ENV"
@@ -182,16 +242,32 @@ pause() {
       echo "$name: already frozen"; continue
     fi
     local saved; saved=$(jq -c '.spec.template.spec.syncPolicy.automated' <<<"$as")
+    local first=""
+    if [ "$name" = "$ORG_APPSET" ]; then
+      if [ "$FIRST_DEPLOY" = 1 ]; then first=$(capture_baseline "$as" "$since")
+      else first=$(jq -nc '{off: "pause --no-first-deploy"}'); fi
+    fi
     local patch; patch=$(jq -nc --arg a "$ANN" --arg s "$saved" --arg r "$ANN_REASON" --arg rv "$REASON" \
-      --arg u "$ANN_UNTIL" --arg uv "$until_label" '
-      {metadata: {annotations: ({($a): $s}
+      --arg u "$ANN_UNTIL" --arg uv "$until_label" --arg si "$ANN_SINCE" --arg siv "$since" \
+      --arg f "$ANN_FIRST" --arg fv "$first" '
+      {metadata: {annotations: ({($a): $s, ($si): $siv}
         + (if $rv != "" then {($r): $rv} else {} end)
-        + (if $uv != "" then {($u): $uv} else {} end))},
+        + (if $uv != "" then {($u): $uv} else {} end)
+        + (if $fv != "" then {($f): $fv} else {} end))},
        spec: {template: {spec: {syncPolicy: {automated: null}}}}}')
     K patch applicationset "$name" --type merge -p "$patch" >/dev/null
     echo "$name: frozen (saved automated=$saved)"
+    if [ -n "$first" ]; then
+      if jq -e '.off' <<<"$first" >/dev/null; then
+        echo "$name: first deployments of new organisations are off for this freeze: $(jq -r '.off' <<<"$first")"
+      else
+        first_on=1
+        echo "$name: first deployments of new organisations pinned to $(jq -r '"overlay " + .revision + ", images " + (.images | keys | join(", "))' <<<"$first")"
+      fi
+    fi
   done
   [ -n "$UNTIL" ] && schedule_resume "$UNTIL"
+  [ "$first_on" = 1 ] && schedule_first_deploy
   echo "Waiting for the ApplicationSet controller to propagate..."
   for _ in $(seq 1 12); do
     local n; n=$(K get applications -o json | jq '[.items[] | select(.metadata.ownerReferences[0].kind == "ApplicationSet" and .spec.syncPolicy.automated != null)] | length')
@@ -205,13 +281,16 @@ resume() {
   local names; names=$(appsets | jq -r --arg a "$ANN" '.items[] | select(.metadata.annotations[$a]) | .metadata.name')
   for name in $names; do
     local saved; saved=$(K get applicationset "$name" -o json | jq -r --arg a "$ANN" '.metadata.annotations[$a]')
-    local patch; patch=$(jq -nc --arg a "$ANN" --arg r "$ANN_REASON" --arg u "$ANN_UNTIL" --argjson s "$saved" '
-      {metadata: {annotations: {($a): null, ($r): null, ($u): null}},
+    local patch; patch=$(jq -nc --arg a "$ANN" --arg r "$ANN_REASON" --arg u "$ANN_UNTIL" --argjson s "$saved" \
+      --arg si "$ANN_SINCE" --arg f "$ANN_FIRST" '
+      {metadata: {annotations: {($a): null, ($r): null, ($u): null, ($si): null, ($f): null}},
        spec: {template: {spec: {syncPolicy: {automated: $s}}}}}')
     K patch applicationset "$name" --type merge -p "$patch" >/dev/null
     echo "$name: resumed (automated=$saved)"
   done
   [ -n "$names" ] || echo "Nothing frozen in $ENV."
+  # First-deploy claims stay: they are the record that an organisation has been used.
+  systemctl --user stop "$FIRST_UNIT.timer" 2>/dev/null && echo "Stopped first-deploy checks." || true
   if [ "${FROM_TIMER:-0}" != 1 ]; then
     systemctl --user stop "$UNIT.timer" 2>/dev/null && echo "Cancelled scheduled resume." || true
   fi
@@ -227,11 +306,223 @@ sync_app() {
   echo "Sync requested for $APP. Watch: kubectl --kubeconfig $KUBECONFIG --context $CTX -n argocd get application $APP -w"
 }
 
+# ---- First deployment of a new organisation during a freeze (LLE-22968) ----
+#
+# A new organisation's Application is generated while auto-sync is off, so its
+# namespace and workflow runtime never get created. first-deploy syncs such an
+# app once, pinned to the overlay revision and workflow-service image recorded
+# at freeze start, and only when every check below passes. Anything uncertain
+# is refused (exit 3) and left for a person; the prod-health watch keeps
+# flagging the Missing app. Existing organisations are never touched: the only
+# write to Argo is one sync operation on the new app, after a claim is created.
+
+REFUSED=0
+refuse() { echo "$1: refused, left for manual review: $2" >&2; REFUSED=1; return 1; }
+
+# set_claim NAME STATE [NOTE]: record progress on a claim. Claims are never deleted.
+set_claim() {
+  local p; p=$(jq -nc --arg s "$2" --arg n "${3:-}" --arg at "$(TZ=UTC date '+%FT%TZ')" \
+    '{data: ({state: $s, updatedAt: $at} + (if $n != "" then {note: $n} else {} end))}')
+  K patch configmap "$1" --type merge -p "$p" >/dev/null 2>&1 \
+    || echo "warning: could not record state $2 on claim $1; treat it as uncertain" >&2
+}
+
+# check_candidate APP_JSON APPSET_JSON BASELINE [after-claim]: every
+# precondition that can be read without writing; returns non-zero via refuse.
+# After the claim exists the claim check would find our own claim, so it is
+# skipped then (the claim itself is the proof of single use).
+check_candidate() {
+  local app=$1 as=$2 base=$3 phase=${4:-} name ns short orgid
+  name=$(jq -r '.metadata.name' <<<"$app")
+  jq -e --arg uid "$(jq -r '.metadata.uid' <<<"$as")" \
+    '[.metadata.ownerReferences[]? | select(.kind == "ApplicationSet")] | length == 1 and .[0].uid == $uid' <<<"$app" >/dev/null \
+    || { refuse "$name" "not generated by $ORG_APPSET"; return 1; }
+  jq -e --arg s "$(jq -r '.since' <<<"$base")" '.metadata.creationTimestamp >= $s' <<<"$app" >/dev/null \
+    || { refuse "$name" "created before the freeze started, so it is not a new organisation"; return 1; }
+  jq -e '(.operation == null) and (.status.operationState == null) and ((.status.history // []) | length == 0)' <<<"$app" >/dev/null \
+    || { refuse "$name" "it has a sync operation or history, so it has been deployed or attempted before"; return 1; }
+  jq -e '.status.sync.status == "OutOfSync" and .status.health.status == "Missing" and .spec.syncPolicy.automated == null' <<<"$app" >/dev/null \
+    || { refuse "$name" "not Missing and OutOfSync with auto-sync off"; return 1; }
+  short=$(jq -r '.metadata.labels["org-short-name"] // empty' <<<"$app")
+  orgid=$(jq -r '.metadata.labels["org-id"] // empty' <<<"$app")
+  ns=org-$short
+  [[ $short =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] && [[ $orgid =~ ^org-[0-9a-f-]{36}$ ]] \
+    || { refuse "$name" "missing or malformed org-short-name or org-id label"; return 1; }
+  [ "$name" = "$ENV-org-$short" ] \
+    && jq -e --arg ns "$ns" '.spec.destination.namespace == $ns and .spec.destination.server == "https://kubernetes.default.svc"
+      and .spec.source.targetRevision == "main" and .spec.source.kustomize.namespace == $ns' <<<"$app" >/dev/null \
+    || { refuse "$name" "destination or source does not match the organisation template"; return 1; }
+  # Create-only scope: every resource is the organisation's own namespace or in it, and none exists yet.
+  jq -e --arg ns "$ns" '(.status.resources // []) as $r | ($r | length) > 0 and all($r[];
+      ((.kind == "Namespace" and .name == $ns and (.namespace // "") == "") or .namespace == $ns)
+      and .status == "OutOfSync" and ((.health.status // "Missing") == "Missing") and (.hook // false) == false)' <<<"$app" >/dev/null \
+    || { refuse "$name" "a resource is outside namespace $ns, a hook, or already exists"; return 1; }
+  jq -e '[.spec.source.kustomize.images[]? | select(startswith("workflow-service="))] | length == 1' <<<"$app" >/dev/null \
+    || { refuse "$name" "no single workflow-service image in the app"; return 1; }
+  ns_absent "$name" "$ns" || return 1
+  identity_unused "$name" "$short" "$orgid" "$phase" || return 1
+}
+
+# ns_absent APP NS: the namespace must be NotFound; any other answer is uncertain.
+ns_absent() {
+  local out rc=0
+  out=$(K get namespace "$2" -o name 2>&1) || rc=$?
+  [ "$rc" != 0 ] && grep -q 'NotFound' <<<"$out" && return 0
+  [ "$rc" = 0 ] && { refuse "$1" "namespace $2 already exists (a returning or restored organisation)"; return 1; }
+  refuse "$1" "could not prove namespace $2 is absent: $(tail -n 1 <<<"$out" | cut -c1-200)"
+}
+
+# identity_unused APP SHORT ORGID [after-claim]: no claim, namespace or other app
+# has used this organisation.
+identity_unused() {
+  local out
+  if [ "${4:-}" != after-claim ]; then
+    out=$(K get configmaps -l "app.kubernetes.io/managed-by=deploy-freeze" -o json) \
+      || { refuse "$1" "could not read the first-deploy claims"; return 1; }
+    jq -e --arg c "$CLAIM_PREFIX-$2" --arg o "$3" \
+      '[.items[] | select(.metadata.name == $c or .metadata.labels["lleverage.ai/org-id"] == $o)] | length == 0' <<<"$out" >/dev/null \
+      || { refuse "$1" "organisation $2 ($3) already has a first-deploy claim; never deployed twice"; return 1; }
+  fi
+  out=$(K get namespaces -l "org-id=$3" -o json) || { refuse "$1" "could not check namespaces for org-id $3"; return 1; }
+  jq -e '.items | length == 0' <<<"$out" >/dev/null || { refuse "$1" "a namespace already carries org-id $3"; return 1; }
+  out=$(K get applications -l "org-id=$3" -o json) || { refuse "$1" "could not check applications for org-id $3"; return 1; }
+  jq -e --arg n "$1" '[.items[] | select(.metadata.name != $n)] | length == 0' <<<"$out" >/dev/null \
+    || { refuse "$1" "another application carries org-id $3"; return 1; }
+}
+
+# freeze_state: print {as, base}, the organisations ApplicationSet and its
+# frozen baseline, or refuse when first deployments aren't allowed right now.
+freeze_state() {
+  local as base until
+  as=$(K get applicationset "$ORG_APPSET" -o json) || { refuse "$ORG_APPSET" "could not read the ApplicationSet"; return 1; }
+  jq -e --arg a "$ANN" '.metadata.annotations[$a]' <<<"$as" >/dev/null || { refuse "$ORG_APPSET" "not frozen"; return 1; }
+  base=$(jq -r --arg f "$ANN_FIRST" '.metadata.annotations[$f] // empty' <<<"$as")
+  [ -n "$base" ] || { refuse "$ORG_APPSET" "no first-deploy baseline was recorded when this freeze started"; return 1; }
+  jq -e '.off' <<<"$base" >/dev/null 2>&1 && { refuse "$ORG_APPSET" "first deployments are off for this freeze: $(jq -r '.off' <<<"$base")"; return 1; }
+  jq -e '(.revision | test("^[0-9a-f]{40}$")) and (.images | type == "object" and length > 0) and (.template | length == 64) and (.since | length > 0)' \
+    <<<"$base" >/dev/null 2>&1 || { refuse "$ORG_APPSET" "the first-deploy baseline is malformed"; return 1; }
+  until=$(jq -r --arg u "$ANN_UNTIL" '.metadata.annotations[$u] // empty' <<<"$as")
+  if [ -n "$until" ]; then
+    [ "$(date -d "$until" +%s 2>/dev/null || echo 0)" -gt "$(date +%s)" ] || { refuse "$ORG_APPSET" "the freeze's end time $until has passed"; return 1; }
+  fi
+  [ "$(template_hash "$as")" = "$(jq -r '.template' <<<"$base")" ] \
+    || { refuse "$ORG_APPSET" "the ApplicationSet template changed since the freeze started"; return 1; }
+  jq -nc --argjson as "$as" --argjson base "$base" '{as: $as, base: $base}'
+}
+
+# pick_image APP_JSON BASELINE: the app's image if the frozen runtime runs it,
+# else the frozen runtime's most common image; a tie is uncertain.
+pick_image() {
+  jq -r --argjson base "$2" '
+    ([.spec.source.kustomize.images[] | select(startswith("workflow-service=")) | sub("^workflow-service="; "")][0]) as $own
+    | if $base.images[$own] then $own
+      else ($base.images | to_entries | max_by(.value)) as $top
+        | if ([$base.images[] | select(. == $top.value)] | length) == 1 then $top.key else empty end end' <<<"$1"
+}
+
+first_deploy_one() {
+  local name=$1 state as base app uid img rev claim ops out rc phase
+  state=$(freeze_state) || return 1
+  as=$(jq -c '.as' <<<"$state"); base=$(jq -c '.base' <<<"$state")
+  app=$(K get application "$name" -o json) || { refuse "$name" "could not read the application"; return 1; }
+  check_candidate "$app" "$as" "$base" || return 1
+  img=$(pick_image "$app" "$base")
+  [ -n "$img" ] || { refuse "$name" "no single most common frozen workflow-service image to pin to"; return 1; }
+  rev=$(jq -r '.revision' <<<"$base")
+  uid=$(jq -r '.metadata.uid' <<<"$app")
+  local short orgid; short=$(jq -r '.metadata.labels["org-short-name"]' <<<"$app"); orgid=$(jq -r '.metadata.labels["org-id"]' <<<"$app")
+  claim=$CLAIM_PREFIX-$short
+
+  # Durable single-use claim: create is atomic, so a second run, a concurrent
+  # worker or a recreated Application finds it and stops.
+  out=$(jq -nc --arg n "$claim" --arg o "$orgid" --arg s "$short" --arg app "$name" --arg uid "$uid" \
+    --arg rev "$rev" --arg img "$img" --arg env "$ENV" --arg at "$(TZ=UTC date '+%FT%TZ')" '
+    {apiVersion: "v1", kind: "ConfigMap",
+     metadata: {name: $n, namespace: "argocd",
+       labels: {"app.kubernetes.io/managed-by": "deploy-freeze", "lleverage.ai/org-id": $o, "lleverage.ai/org-short-name": $s}},
+     data: {state: "claimed", environment: $env, application: $app, applicationUid: $uid,
+       revision: $rev, image: $img, claimedAt: $at, updatedAt: $at}}' \
+    | kubectl --context "$CTX" --request-timeout=30s -n argocd create -f - 2>&1) || {
+      if grep -q AlreadyExists <<<"$out"; then refuse "$name" "claim $claim already exists; never deployed twice"
+      else refuse "$name" "could not create claim $claim (it may exist; check before any retry): $(tail -n 1 <<<"$out" | cut -c1-200)"; fi
+      return 1; }
+
+  # Re-check everything now the claim is held, so nothing changed between the
+  # first read and submission. A failure here keeps the claim (manual review).
+  local state2 app2
+  if ! state2=$(freeze_state) || [ "$(jq -c '.base' <<<"$state2")" != "$base" ]; then
+    set_claim "$claim" aborted "freeze or baseline changed before submission"; refuse "$name" "freeze or baseline changed before submission"; return 1
+  fi
+  if ! app2=$(K get application "$name" -o json) || [ "$(jq -r '.metadata.uid' <<<"$app2")" != "$uid" ] \
+     || ! check_candidate "$app2" "$(jq -c '.as' <<<"$state2")" "$base" after-claim; then
+    set_claim "$claim" aborted "application changed before submission"; refuse "$name" "application changed before submission"; return 1
+  fi
+
+  ops=$(jq -c --arg rev "$rev" --arg img "$img" --arg uid "$uid" '
+    {metadata: {uid: $uid},
+     operation: {initiatedBy: {username: "deploy-freeze-first-deploy"}, retry: {limit: 0},
+       sync: {revision: $rev, prune: false, dryRun: false,
+         source: (.spec.source | .targetRevision = $rev
+           | .kustomize.images |= map(if startswith("workflow-service=") then "workflow-service=" + $img else . end)),
+         syncStrategy: {apply: {force: false}},
+         syncOptions: ["CreateNamespace=true", "ServerSideApply=true", "SkipDryRunOnMissingResource=true"],
+         resources: [.status.resources[] | {group: (.group // ""), kind, name} + (if .namespace then {namespace} else {} end)]}}}' <<<"$app2")
+  set_claim "$claim" submitting
+  rc=0; out=$(K patch application "$name" --type merge -p "$ops" 2>&1) || rc=$?
+  if [ "$rc" != 0 ]; then
+    set_claim "$claim" uncertain "sync submission failed: $(tail -n 1 <<<"$out" | cut -c1-200)"
+    refuse "$name" "sync submission failed and may have been applied: $(tail -n 1 <<<"$out" | cut -c1-200)"; return 1
+  fi
+  set_claim "$claim" submitted
+  echo "$name: first deployment submitted at overlay $rev with workflow-service=$img (claim $claim)"
+
+  local waited=0
+  while [ "$waited" -lt "$FIRST_DEPLOY_TIMEOUT" ]; do
+    phase=$(K get application "$name" -o json 2>/dev/null | jq -r --arg rev "$rev" '
+      .status.operationState as $o | if $o == null then "Pending"
+      elif $o.phase == "Succeeded" and ($o.syncResult.revision // "") != $rev then "WrongRevision"
+      else $o.phase end') || phase=Unknown
+    case "$phase" in
+      Succeeded) set_claim "$claim" succeeded; echo "$name: first deployment succeeded"; return 0 ;;
+      Failed|Error|WrongRevision)
+        set_claim "$claim" failed "operation $phase"
+        refuse "$name" "first deployment ended $phase; not retried"; return 1 ;;
+    esac
+    sleep "$FIRST_DEPLOY_POLL"; waited=$(( waited + FIRST_DEPLOY_POLL ))
+  done
+  set_claim "$claim" uncertain "no result after ${FIRST_DEPLOY_TIMEOUT}s"
+  refuse "$name" "no result after ${FIRST_DEPLOY_TIMEOUT}s; not retried"
+}
+
+first_deploy() {
+  if [ -n "$APP" ]; then
+    first_deploy_one "$APP" || REFUSED=1
+  else
+    local state as apps candidates raw
+    raw=$(K get applicationset "$ORG_APPSET" -o json) || die "could not read $ORG_APPSET"
+    if ! jq -e --arg a "$ANN" '.metadata.annotations[$a]' <<<"$raw" >/dev/null; then
+      echo "$ORG_APPSET is not frozen; nothing to do."; return 0
+    fi
+    state=$(freeze_state) || exit 3
+    as=$(jq -c '.as' <<<"$state")
+    apps=$(K get applications -o json) || die "could not list applications"
+    # Candidates: generated by the organisations ApplicationSet, never operated on, Missing.
+    candidates=$(jq -r --arg uid "$(jq -r '.metadata.uid' <<<"$as")" '.items[]
+      | select(any(.metadata.ownerReferences[]?; .kind == "ApplicationSet" and .uid == $uid))
+      | select(.operation == null and .status.operationState == null and ((.status.history // []) | length == 0))
+      | select(.status.health.status == "Missing") | .metadata.name' <<<"$apps")
+    [ -n "$candidates" ] || { echo "No new organisations waiting for a first deployment."; return 0; }
+    for name in $candidates; do first_deploy_one "$name" || REFUSED=1; done
+  fi
+  [ "$REFUSED" = 0 ] || exit 3
+}
+
 case "$CMD" in
   status) status ;;
   pause) pause ;;
   resume) resume ;;
   sync) sync_app ;;
+  first-deploy) first_deploy ;;
   -h|--help|help) usage ;;
   *) usage; exit 1 ;;
 esac
