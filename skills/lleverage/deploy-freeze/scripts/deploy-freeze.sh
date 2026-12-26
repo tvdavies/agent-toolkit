@@ -155,8 +155,66 @@ ORG_APPSET=organisations-$ENV
 
 appsets() { K get applicationsets -o json; }
 
+LOKI=bare-metal-loki-helm
+HOLD=logging-service.production.hold
+
+logging_hold() {
+  local listing
+  listing=$(gh api 'repos/lleverage-ai/infrastructure/contents/deploy-gate?ref=main') || return 1
+  jq -er --arg file "$HOLD" 'if type != "array" then error("expected directory")
+    elif any(.[]; .name == $file) then "held" else "open" end' <<<"$listing"
+}
+
+# This child watches main independently. Change only automation, with an
+# optimistic lock so a concurrent edit cannot be lost. Restore before the
+# parent can self-heal the child. Older freezes have no child annotation.
+loki_policy() {
+  local action=$1 app saved current patch
+  app=$(K get application "$LOKI" -o json)
+  saved=$(jq -r --arg a "$ANN" '.metadata.annotations[$a] // empty' <<<"$app")
+  current=$(jq -c '.spec.syncPolicy.automated' <<<"$app")
+  if [ "$action" = pause ]; then
+    K get application production-monitoring -o json | jq -e '
+      .spec.syncPolicy.automated == null and .operation == null and
+      (.status.operationState.phase != "Running") and
+      any(.metadata.ownerReferences[]?; .kind == "ApplicationSet" and .name == "platform-production")
+    ' >/dev/null || die "production-monitoring is not idle and paused"
+    jq -e '.operation == null and .status.operationState.phase != "Running"' <<<"$app" >/dev/null ||
+      die "$LOKI sync in flight, retry after it finishes"
+    if [ -n "$saved" ]; then
+      [ "$current" = null ] || die "$LOKI automation changed during freeze"
+      return 0
+    fi
+    saved=$current
+    current=null
+  else
+    [ -n "$saved" ] || return 0
+    [ "$current" = null ] || die "$LOKI automation changed, inspect before restoring"
+    current=$saved
+    saved=""
+  fi
+  patch=$(jq -ce --arg a "$ANN" --arg s "$saved" --argjson policy "$current" '
+    select(.metadata.resourceVersion and ($policy == null or ($policy | type) == "object")) |
+    {metadata: {resourceVersion: .metadata.resourceVersion,
+                annotations: {($a): (if $s == "" then null else $s end)}},
+     spec: {syncPolicy: {automated: $policy}}}' <<<"$app")
+  if [ "$action" = pause ] && [ -n "$UNTIL" ] && [ "$(date +%s)" -ge "$UNTIL_EPOCH" ]; then
+    die "deadline passed before Loki pause, verify resume"
+  fi
+  K patch application "$LOKI" --type merge -p "$patch" >/dev/null
+  K get application "$LOKI" -o json | jq -e --arg a "$ANN" --arg s "$saved" --argjson policy "$current" '
+    (.metadata.annotations[$a] // "") == $s and .spec.syncPolicy.automated == $policy
+  ' >/dev/null || die "$LOKI $action did not stick, inspect and retry"
+  echo "$LOKI: $action verified (automated=$current)"
+}
+
 status() {
   echo "Environment: $ENV"
+  if [ "$ENV" = production ]; then
+    echo "Production logging-service marker: $(logging_hold || echo unknown) (manual thaw and catch-up)"
+    K get application "$LOKI" -o json | jq -r --arg a "$ANN" '
+      "Loki automated=\(.spec.syncPolicy.automated) saved=\(.metadata.annotations[$a] // "none")"'
+  fi
   appsets | jq -r --arg a "$ANN" --arg r "$ANN_REASON" --arg u "$ANN_UNTIL" '
     .items[] | [ .metadata.name,
       (if .metadata.annotations[$a] then "FROZEN" else "live" end),
@@ -232,6 +290,9 @@ schedule_first_deploy() {
 
 pause() {
   local until_label="" since first_on=0
+  if [ "$ENV" = production ]; then
+    [ "$(logging_hold)" = held ] || die "confirm deploy-gate/$HOLD on infrastructure main and drain earlier builds first (see SKILL.md)"
+  fi
   since=$(TZ=UTC date '+%FT%TZ')
   [ -n "$UNTIL" ] && until_label=$(TZ=UTC date -d "@$UNTIL_EPOCH" '+%FT%TZ')
   local names; names=$(appsets | jq -r '.items[].metadata.name')
@@ -274,10 +335,16 @@ pause() {
     [ "$n" = 0 ] && { echo "All ApplicationSet-generated apps have auto-sync off."; break; }
     sleep 5
   done
+  if [ "$ENV" = production ]; then
+    [ "$n" = 0 ] || die "ApplicationSet pause incomplete, inspect and retry"
+    loki_policy pause
+    [ "$(logging_hold)" = held ] || die "logging hold missing or unreadable after pause"
+  fi
   status
 }
 
 resume() {
+  if [ "$ENV" = production ]; then loki_policy resume; fi
   local names; names=$(appsets | jq -r --arg a "$ANN" '.items[] | select(.metadata.annotations[$a]) | .metadata.name')
   for name in $names; do
     local saved; saved=$(K get applicationset "$name" -o json | jq -r --arg a "$ANN" '.metadata.annotations[$a]')
@@ -300,6 +367,10 @@ resume() {
 
 sync_app() {
   [ -n "$APP" ] || die "sync needs an application name"
+  if [ "$ENV" = production ] && [ "$APP" = production-monitoring ]; then
+    K get application "$LOKI" -o json | jq -e --arg a "$ANN" '.metadata.annotations[$a] == null' >/dev/null ||
+      die "syncing production-monitoring could re-enable Loki during the freeze"
+  fi
   K get application "$APP" >/dev/null || die "application $APP not found"
   K patch application "$APP" --type merge -p \
     '{"operation":{"initiatedBy":{"username":"deploy-freeze"},"sync":{"syncStrategy":{"hook":{}}}}}' >/dev/null
