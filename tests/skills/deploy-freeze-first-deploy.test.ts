@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { github, monitoring } from "./freeze-fixtures";
 
 // First deployments of new organisations during a freeze (LLE-22968).
 
@@ -20,6 +21,7 @@ S=$FAKE_STATE
 for last; do :; done
 label=""; for a in "$@"; do case "$a" in org-id=*|app.kubernetes.io/*) label=$a ;; esac; done
 case " $* " in
+${monitoring}
   *" config get-contexts "*|*" auth whoami "*) exit 0 ;;
   *" get applicationsets "*) jq '{items: [.]}' "$S/appset.json" ;;
   *" get applicationset "*) cat "$S/appset.json" ;;
@@ -163,6 +165,7 @@ async function run(cluster: Cluster, args: string[], env: Record<string, string>
     const bin = path.join(dir, "bin"); const S = path.join(dir, "state"); const log = path.join(dir, "kubectl.log");
     for (const d of [bin, S, `${S}/apps`, `${S}/cm`, `${S}/ns`, `${S}/nslabel`]) mkdirSync(d, { recursive: true });
     writeFileSync(path.join(bin, "kubectl"), stub); chmodSync(path.join(bin, "kubectl"), 0o755);
+    writeFileSync(path.join(bin, "gh"), github, { mode: 0o755 });
     for (const n of ["systemd-run", "systemctl"]) { writeFileSync(path.join(bin, n), systemd); chmodSync(path.join(bin, n), 0o755); }
     writeFileSync(`${S}/appset.json`, JSON.stringify(cluster.appset));
     for (const a of cluster.apps as { metadata: { name: string } }[]) writeFileSync(`${S}/apps/${a.metadata.name}.json`, JSON.stringify(a));

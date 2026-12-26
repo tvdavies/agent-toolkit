@@ -17,7 +17,7 @@ or a freeze has been requested in Slack and Tom has asked you to handle it.
 Merge to `main` → Cloud Build builds the image → `tooling/scripts/update-infra-repo.sh`
 bumps the overlay in `lleverage-ai/infrastructure` → Argo CD auto-syncs the change.
 
-The freeze works at the Argo CD level, not Cloud Build:
+Production requires both Argo and a reviewed logging hold. Staging uses Argo alone.
 
 - CI keeps building and bumping the infra repo during the freeze. On resume
   Argo syncs every app to the latest infra commit, so nothing merged during the
@@ -31,10 +31,68 @@ The freeze works at the Argo CD level, not Cloud Build:
   ApplicationSet templates instead, saving the old policy in an annotation.
   The ApplicationSets are applied by hand with kubectl, so the patch sticks
   until someone re-applies them.
-- About 20 Helm child apps (loki, longhorn and so on) keep auto-sync, but their
-  specs come from frozen parent apps, so they can't pick up changes.
+- Production Loki watches infrastructure main for values independently. Once
+  production-monitoring is idle and paused, the script saves and removes the
+  child's automation too. Other independent sources and manual syncs can still deploy.
 
-Not covered: `logging-service` deploys go through Terraform to Cloud Run, not Argo.
+## Production checklist
+
+1. Require [the Cloud Build guard](https://github.com/lleverage-ai/lleverage/pull/13926)
+   on main first. Confirm the production trigger still runs the guarded script.
+   Record its enabled state, the current worker image, latest created and ready
+   revisions, Loki policy and last deployment, ApplicationSet policies and any
+   existing holds. Stop on overlapping windows, unexplained drift or an existing
+   logging marker. Never take ownership of someone else's hold.
+2. Before the window, use a reviewed PR on infrastructure main to add only
+   `deploy-gate/logging-service.production.hold` with owner, reason and UTC
+   deadline. Presence holds indefinitely. Leave production.json and triggers
+   alone. Prepare the removal PR and arrange an authorised operator for thaw.
+   `pause` uses authenticated gh read access to verify presence.
+3. Drain builds queued or running before the marker landed, including manual
+   builds. Check pending approvals and operations too. A build may already have
+   read the old tree. Do not retry pre-guard SHAs or apply Terraform to the
+   pool during the window. Confirm no pending revision and stable allocation.
+   Use these checks before pause, during the window and after thaw (bash).
+
+   ```bash
+   trigger=2c88b88d-0c64-4813-904d-9cf00179c36b
+   flags=(--project=lleverage --region=europe-west2)
+   gcloud builds triggers describe "$trigger" "${flags[@]}" --format='yaml(name,disabled,filename)'
+   gcloud builds list "${flags[@]}" --filter='status=(PENDING QUEUED WORKING)' --format='table(id,buildTriggerId,createTime,status,substitutions._SERVICE_NAME)'
+   gcloud beta run worker-pools describe logging-service "${flags[@]}" --format='yaml(spec.template.spec.containers[0].image,status.latestCreatedRevisionName,status.latestReadyRevisionName,status.conditions,status.instanceSplits)'
+   gh api repos/lleverage-ai/infrastructure/contents/terraform/bare-metal-gcp/cloud-run-logging-service-images.tf?ref=main --jq .content | base64 -d | grep production
+   ```
+
+4. Run pause as below. Require all four sets paused, Loki automated=null
+   with its policy saved, logging held and the timer confirmed on the host.
+   Verify again after reconciliation, including unchanged Loki history and
+   worker revisions. Check for deferred updates in build logs even on retags.
+   Avoid syncing the monitoring parent or reapplying manifests. A failed
+   command can leave a partial freeze. Check status and timers, resolve any
+   drift, retry pause with the same deadline or resume to unwind. Never
+   announce success on an unknown check. Verify first-deploy timer separately
+   if the organisations set was already frozen.
+5. Before thaw check pending routing and Loki changes together. The timer
+   restores Loki before releasing the parent, with no ordering guarantee for
+   actual rollouts. If rules depend on new routing, land routing separately
+   and defer rules until routing is healthy. Verify policies against the
+   snapshot, both apps Healthy/Synced and expected revisions. On failure,
+   inspect saved annotations and retry resume after resolving conflicts.
+6. **Logging thaw is manual even with --until.** Check the hold still matches
+   this window and no other hold applies. Remove only that file by reviewed
+   PR. Check for racing builds and compare the latest infra tag to the ready
+   pool. If behind, run the enabled production trigger once at current main
+   with deployment authority, never an old build. Respect any global gate.
+
+   ```bash
+   gcloud builds triggers run "$trigger" "${flags[@]}" --branch=main
+   ```
+
+   Re-read infra after builds settle. Require the exact tag, Ready, expected
+   allocation and healthy processing without rising backlog. On ambiguous
+   failure check active builds and revisions before replay. If already
+   converged, skip replay. Escalate a disabled trigger, drift or persistent
+   failure. Never enable a previously disabled trigger or force a stale tag.
 
 ## New organisations during a freeze
 
@@ -114,7 +172,8 @@ re-seed message in its log, so the step 3 status check matters. Logs:
    (`Europe/London`) unless he says otherwise. Others may give Amsterdam time,
    and say "CET" even when it's CEST in summer: use `Europe/Amsterdam` for
    those rather than a fixed `CET`. Always pass the zone in `--until`.
-2. `pause --until … --reason …`, then check that the output says every
+2. For production follow the checklist above throughout. Run
+   `pause --until … --reason …`, then check that the output says every
    ApplicationSet-generated app has auto-sync off.
 3. Also schedule a session check (CronCreate, a few minutes after the resume)
    to run `status` and report back, in case the machine was off.
