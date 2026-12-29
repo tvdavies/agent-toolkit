@@ -34,14 +34,34 @@ case " $* " in
   *" patch application "*)
     name=""; prev=""; for a in "$@"; do [ "$prev" = application ] && name=$a; prev=$a; done
     echo "$last" >>"$S/submitted"
+    if [ "$(jq -r '.operation.sync.dryRun' <<<"$last")" = true ]; then
+      # A dry run plans the frozen revision's resources: FAKE_PLAN, else the app's listed ones.
+      op=$FAKE_DRY; [ -n "$op" ] || op=succeed
+      plan=$FAKE_PLAN; [ -n "$plan" ] || plan=null
+      case "$op" in
+        error) echo "Error from server: timeout" >&2; exit 1 ;;
+        succeed) jq --argjson p "$last" --argjson plan "$plan" '(.spec.destination.namespace) as $ns
+          | .status.operationState = {phase: "Succeeded", startedAt: "t-dry", operation: $p.operation,
+              syncResult: {revision: $p.operation.sync.revision, resources: (($plan // [.status.resources[] | {group: (.group // ""), kind, name}])
+                | map({namespace: $ns, status: "Synced", syncPhase: "Sync", message: ((.kind | ascii_downcase) + "/" + .name + " created (dry run)")} + .))}}' \
+            "$S/apps/$name.json" >"$S/t" ;;
+        fail) jq --argjson p "$last" '.status.operationState = {phase: "Failed", startedAt: "t-dry", operation: $p.operation}' "$S/apps/$name.json" >"$S/t" ;;
+      esac
+      mv "$S/t" "$S/apps/$name.json"; exit 0
+    fi
     op=$FAKE_OP; [ -n "$op" ] || op=succeed
     case "$op" in
       error) echo "Error from server: timeout" >&2; exit 1 ;;
-      succeed) jq --argjson p "$last" '.status.operationState = {phase: "Succeeded", syncResult: {revision: $p.operation.sync.revision}}' "$S/apps/$name.json" >"$S/t" ;;
-      fail) jq '.status.operationState = {phase: "Failed"}' "$S/apps/$name.json" >"$S/t" ;;
+      succeed|partial) jq --argjson p "$last" --arg op "$op" '.status.operationState = {phase: "Succeeded", startedAt: "t-sync", operation: $p.operation,
+          syncResult: {revision: $p.operation.sync.revision, resources: ([$p.operation.sync.resources[] | . + {status: "Synced"}]
+            | if $op == "partial" then .[1:] else . end)}}' "$S/apps/$name.json" >"$S/t" ;;
+      fail) jq --argjson p "$last" '.status.operationState = {phase: "Failed", startedAt: "t-sync", operation: $p.operation}' "$S/apps/$name.json" >"$S/t" ;;
       none) jq --argjson p "$last" '.operation = $p.operation' "$S/apps/$name.json" >"$S/t" ;;
     esac
     mv "$S/t" "$S/apps/$name.json" ;;
+  *" api-resources "*)
+    printf '%s\n' "namespaces ns v1 false Namespace" "configmaps cm v1 true ConfigMap" "deployments deploy apps/v1 true Deployment" \
+      "externalsecrets es external-secrets.io/v1 true ExternalSecret" "clusterroles rbac.authorization.k8s.io/v1 false ClusterRole" ;;
   *" get namespaces "*)
     v=$(sed "s/^org-id=//" <<<"$label"); if [ -f "$S/nslabel/$v" ]; then echo '{"items":[{"metadata":{"name":"x"}}]}'; else echo '{"items":[]}'; fi ;;
   *" get namespace "*)
@@ -235,8 +255,13 @@ describe("deploy-freeze first-deploy", () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain(`production-org-rumbswro: first deployment submitted at overlay ${REV} with workflow-service=${IMG1}`);
     expect(r.stdout).toContain("production-org-rumbswro: first deployment succeeded");
-    expect(r.submitted).toHaveLength(1);
-    const op = r.submitted[0];
+    expect(r.submitted).toHaveLength(2);
+    const [dry, op] = r.submitted;
+    // First a dry run of the same pinned source, unscoped, to learn the frozen revision's resources.
+    expect(dry.operation.sync.dryRun).toBe(true);
+    expect(dry.operation.sync.resources).toBeUndefined();
+    expect(dry.operation.sync.source).toEqual(op.operation.sync.source);
+    expect(op.operation.sync.dryRun).toBe(false);
     expect(op.metadata).toEqual({ uid: "uid-rumbswro" });
     expect(op.operation.retry).toEqual({ limit: 0 });
     expect(op.operation.sync.revision).toBe(REV);
@@ -245,10 +270,15 @@ describe("deploy-freeze first-deploy", () => {
     expect(op.operation.sync.source.targetRevision).toBe(REV);
     expect(op.operation.sync.source.kustomize.images).toEqual([`workflow-service=${IMG1}`]);
     expect(op.operation.sync.source.kustomize.patches).toEqual([{ patch: "tenant" }]);
-    expect(op.operation.sync.resources.map((x: { kind: string }) => x.kind)).toEqual(["Namespace", "Deployment", "ExternalSecret"]);
-    // The only writes: the claim, its state updates and one sync on the new app.
+    expect(op.operation.sync.resources).toEqual([
+      { group: "", kind: "Namespace", name: "org-rumbswro" },
+      { group: "apps", kind: "Deployment", name: "workflow-deployment", namespace: "org-rumbswro" },
+      { group: "external-secrets.io", kind: "ExternalSecret", name: "workflow-secrets", namespace: "org-rumbswro" },
+    ]);
+    // The only writes: the claim, its state updates, the dry run and one sync on the new app.
     const w = writes(r.log);
-    expect(w.filter((l) => l.includes("patch application"))).toEqual([expect.stringContaining("patch application production-org-rumbswro ")]);
+    expect(w.filter((l) => l.includes("patch application"))).toEqual([
+      expect.stringContaining("patch application production-org-rumbswro "), expect.stringContaining("patch application production-org-rumbswro ")]);
     expect(w.some((l) => l.includes("applicationset"))).toBe(false);
     expect(w.every((l) => /patch application production-org-rumbswro|create -f -|patch configmap deploy-freeze-first-deploy-rumbswro/.test(l))).toBe(true);
     expect(r.claims["deploy-freeze-first-deploy-rumbswro"].data).toMatchObject({ state: "succeeded", revision: REV, image: IMG1, applicationUid: "uid-rumbswro" });
@@ -321,7 +351,60 @@ describe("deploy-freeze first-deploy", () => {
     expect(r.code).toBe(3);
     expect(r.stderr).toContain("first deployment ended Failed; not retried");
     expect(r.claims["deploy-freeze-first-deploy-rumbswro"].data.state).toBe("failed");
+    expect(r.submitted).toHaveLength(2);
+  });
+
+  // Found on a disposable Argo CD (k3s): .status.resources is rendered from main,
+  // so a resource only in the frozen overlay was skipped and the sync still succeeded.
+  test("syncs the frozen revision's resources from the dry run, not main's", async () => {
+    const plan = [
+      { kind: "Namespace", name: "org-rumbswro" },
+      { kind: "ConfigMap", name: "legacy-config" },
+      { group: "apps", kind: "Deployment", name: "workflow-deployment" },
+    ];
+    const r = await run({ appset: await frozenAppset({}), apps: [newApp()] }, ["first-deploy"], { FAKE_PLAN: JSON.stringify(plan) });
+    expect(r.stderr).toBe("");
+    expect(r.code).toBe(0);
+    expect(r.submitted[1].operation.sync.resources).toEqual([
+      { group: "", kind: "Namespace", name: "org-rumbswro" },
+      { group: "", kind: "ConfigMap", name: "legacy-config", namespace: "org-rumbswro" },
+      { group: "apps", kind: "Deployment", name: "workflow-deployment", namespace: "org-rumbswro" },
+    ]);
+    expect(r.claims["deploy-freeze-first-deploy-rumbswro"].data.state).toBe("succeeded");
+  });
+
+  const planRefusals: [string, unknown[], string][] = [
+    ["a cluster-scoped resource in the frozen revision", [{ kind: "Namespace", name: "org-rumbswro" }, { group: "rbac.authorization.k8s.io", kind: "ClusterRole", name: "org-rumbswro-reader" }], "ClusterRole/org-rumbswro-reader"],
+    ["a resource of a kind the API doesn't know", [{ group: "example.com", kind: "Widget", name: "w" }], "Widget/w"],
+    ["a resource that already exists", [{ kind: "ConfigMap", name: "workflow-config", message: "configmap/workflow-config configured (dry run)" }], "ConfigMap/workflow-config"],
+    ["a hook", [{ kind: "ConfigMap", name: "hook", hookType: "PreSync", syncPhase: "PreSync" }], "ConfigMap/hook"],
+    ["an empty plan", [], "the dry run planned no resources"],
+  ];
+  for (const [label, plan, message] of planRefusals) {
+    test(`a dry run plan with ${label} is refused before any real sync`, async () => {
+      const r = await run({ appset: await frozenAppset({}), apps: [newApp()] }, ["first-deploy"], { FAKE_PLAN: JSON.stringify(plan) });
+      expect(r.code).toBe(3);
+      expect(r.stderr).toContain("dry run plan refused");
+      expect(r.stderr).toContain(message);
+      expect(r.submitted).toHaveLength(1);
+      expect(r.submitted[0].operation.sync.dryRun).toBe(true);
+      expect(r.claims["deploy-freeze-first-deploy-rumbswro"].data.state).toBe("aborted");
+    });
+  }
+
+  test("a failed dry run aborts with the claim kept and no real sync", async () => {
+    const r = await run({ appset: await frozenAppset({}), apps: [newApp()] }, ["first-deploy"], { FAKE_DRY: "fail" });
+    expect(r.code).toBe(3);
+    expect(r.stderr).toContain("dry run at the frozen overlay ended Failed");
     expect(r.submitted).toHaveLength(1);
+    expect(r.claims["deploy-freeze-first-deploy-rumbswro"].data.state).toBe("aborted");
+  });
+
+  test("a sync that applies less than the dry run planned is recorded as failed", async () => {
+    const r = await run({ appset: await frozenAppset({}), apps: [newApp()] }, ["first-deploy"], { FAKE_OP: "partial" });
+    expect(r.code).toBe(3);
+    expect(r.stderr).toContain("first deployment incomplete: the sync result does not match the dry run plan");
+    expect(r.claims["deploy-freeze-first-deploy-rumbswro"].data.state).toBe("failed");
   });
 
   test("no result before the timeout is uncertain", async () => {

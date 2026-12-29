@@ -314,7 +314,8 @@ sync_app() {
 # at freeze start, and only when every check below passes. Anything uncertain
 # is refused (exit 3) and left for a person; the prod-health watch keeps
 # flagging the Missing app. Existing organisations are never touched: the only
-# write to Argo is one sync operation on the new app, after a claim is created.
+# writes to Argo are a dry run and one sync operation on the new app, after a
+# claim is created.
 
 REFUSED=0
 refuse() { echo "$1: refused, left for manual review: $2" >&2; REFUSED=1; return 1; }
@@ -421,7 +422,7 @@ pick_image() {
 }
 
 first_deploy_one() {
-  local name=$1 state as base app uid img rev claim ops out rc phase
+  local name=$1 state as base app uid img rev claim out rc
   state=$(freeze_state) || return 1
   as=$(jq -c '.as' <<<"$state"); base=$(jq -c '.base' <<<"$state")
   app=$(K get application "$name" -o json) || { refuse "$name" "could not read the application"; return 1; }
@@ -458,15 +459,55 @@ first_deploy_one() {
     set_claim "$claim" aborted "application changed before submission"; refuse "$name" "application changed before submission"; return 1
   fi
 
-  ops=$(jq -c --arg rev "$rev" --arg img "$img" --arg uid "$uid" '
+  # The app's .status.resources are rendered from main, not the frozen
+  # revision, so they can't scope the sync: a resource only in the frozen
+  # overlay would be skipped and the sync still report success. A dry run of
+  # the pinned source gives the frozen revision's exact resource set, and
+  # "created (dry run)" on every one proves nothing exists yet.
+  local ops_base ops prev plan result scope
+  ops_base=$(jq -c --arg rev "$rev" --arg img "$img" --arg uid "$uid" '
     {metadata: {uid: $uid},
      operation: {initiatedBy: {username: "deploy-freeze-first-deploy"}, retry: {limit: 0},
        sync: {revision: $rev, prune: false, dryRun: false,
          source: (.spec.source | .targetRevision = $rev
            | .kustomize.images |= map(if startswith("workflow-service=") then "workflow-service=" + $img else . end)),
          syncStrategy: {apply: {force: false}},
-         syncOptions: ["CreateNamespace=true", "ServerSideApply=true", "SkipDryRunOnMissingResource=true"],
-         resources: [.status.resources[] | {group: (.group // ""), kind, name} + (if .namespace then {namespace} else {} end)]}}}' <<<"$app2")
+         syncOptions: ["CreateNamespace=true", "ServerSideApply=true", "SkipDryRunOnMissingResource=true"]}}}' <<<"$app2")
+  set_claim "$claim" dry-run
+  rc=0; out=$(K patch application "$name" --type merge -p "$(jq -c '.operation.sync.dryRun = true' <<<"$ops_base")" 2>&1) || rc=$?
+  if [ "$rc" != 0 ]; then
+    set_claim "$claim" aborted "dry run submission failed: $(tail -n 1 <<<"$out" | cut -c1-200)"
+    refuse "$name" "dry run submission failed: $(tail -n 1 <<<"$out" | cut -c1-200)"; return 1
+  fi
+  result=$(wait_op "$name" "$rev" "" true) || {
+    set_claim "$claim" aborted "dry run: $result"; refuse "$name" "dry run at the frozen overlay $result"; return 1; }
+  prev=$(jq -r '.startedAt' <<<"$result")
+  # Cluster scope comes from API discovery: Argo's sync result gives
+  # cluster-scoped objects the app's namespace, so it can't be trusted for scope.
+  scope=$(K api-resources --no-headers 2>/dev/null | awk '{ g = $(NF-2); sub(/\/?[^\/]*$/, "", g); print g "/" $NF "\t" $(NF-1) }' \
+    | jq -Rn '[inputs | split("\t") | {key: .[0], value: (.[1] == "true")}] | from_entries') \
+    && [ "$(jq 'length' <<<"$scope")" -gt 0 ] || {
+      set_claim "$claim" aborted "could not read API resource scopes"; refuse "$name" "could not read API resource scopes"; return 1; }
+  plan=$(jq -c --arg ns "org-$short" --argjson scope "$scope" '
+    def ok: ((.hookType // "") == "") and ((.syncPhase // "Sync") == "Sync")
+      and .status == "Synced" and ((.message // "") | endswith(" created (dry run)"))
+      and ((.key == "/Namespace" and .name == $ns) or ($scope[.key] == true and .namespace == $ns));
+    [.syncResult.resources[]? | . + {key: ((.group // "") + "/" + .kind)}] as $r
+    | if ($r | length) == 0 then error("the dry run planned no resources")
+      elif all($r[]; ok) then [$r[] | {group: (.group // ""), kind, name} + (if .key == "/Namespace" then {} else {namespace} end)]
+      else error("a planned resource is a hook, already exists, is cluster-scoped, outside namespace " + $ns
+        + " or of an unknown kind: " + ([$r[] | select(ok | not) | .kind + "/" + .name] | join(", "))) end' <<<"$result" 2>&1) || {
+      set_claim "$claim" aborted "dry run plan refused: $(tail -n 1 <<<"$plan" | cut -c1-200)"
+      refuse "$name" "dry run plan refused: $(tail -n 1 <<<"$plan" | cut -c1-200)"; return 1; }
+
+  # Last look before the only real write: same app, namespace still absent, same freeze.
+  if ! app2=$(K get application "$name" -o json) || [ "$(jq -r '.metadata.uid' <<<"$app2")" != "$uid" ] \
+     || ! ns_absent "$name" "org-$short" || ! state2=$(freeze_state) || [ "$(jq -c '.base' <<<"$state2")" != "$base" ]; then
+    set_claim "$claim" aborted "application, namespace or freeze changed after the dry run"
+    refuse "$name" "application, namespace or freeze changed after the dry run"; return 1
+  fi
+
+  ops=$(jq -c --argjson plan "$plan" '.operation.sync.resources = $plan' <<<"$ops_base")
   set_claim "$claim" submitting
   rc=0; out=$(K patch application "$name" --type merge -p "$ops" 2>&1) || rc=$?
   if [ "$rc" != 0 ]; then
@@ -474,24 +515,44 @@ first_deploy_one() {
     refuse "$name" "sync submission failed and may have been applied: $(tail -n 1 <<<"$out" | cut -c1-200)"; return 1
   fi
   set_claim "$claim" submitted
-  echo "$name: first deployment submitted at overlay $rev with workflow-service=$img (claim $claim)"
+  echo "$name: first deployment submitted at overlay $rev with workflow-service=$img, $(jq 'length' <<<"$plan") resources (claim $claim)"
 
-  local waited=0
+  rc=0; result=$(wait_op "$name" "$rev" "$prev" false) || rc=$?
+  if [ "$rc" = 2 ]; then
+    set_claim "$claim" uncertain "$result"; refuse "$name" "first deployment $result; not retried"; return 1
+  elif [ "$rc" != 0 ]; then
+    set_claim "$claim" failed "$result"; refuse "$name" "first deployment $result; not retried"; return 1
+  fi
+  # Complete: every planned resource was applied, and nothing else.
+  if ! jq -e --argjson plan "$plan" '
+      ([.syncResult.resources[]? | select(.status == "Synced") | [(.group // ""), .kind, .name]] | sort)
+      == ([$plan[] | [.group, .kind, .name]] | sort)
+      and all(.syncResult.resources[]?; .status == "Synced")' <<<"$result" >/dev/null; then
+    set_claim "$claim" failed "incomplete: the sync result does not match the dry run plan"
+    refuse "$name" "first deployment incomplete: the sync result does not match the dry run plan; not retried"; return 1
+  fi
+  set_claim "$claim" succeeded; echo "$name: first deployment succeeded"
+}
+
+# wait_op APP REV PREV_STARTED DRY: wait for our operation (dry run or not, not
+# the one that started at PREV_STARTED) to finish. Prints its operationState on
+# success; otherwise a reason, returning 1 for a failure and 2 for no result.
+wait_op() {
+  local waited=0 o phase
   while [ "$waited" -lt "$FIRST_DEPLOY_TIMEOUT" ]; do
-    phase=$(K get application "$name" -o json 2>/dev/null | jq -r --arg rev "$rev" '
-      .status.operationState as $o | if $o == null then "Pending"
-      elif $o.phase == "Succeeded" and ($o.syncResult.revision // "") != $rev then "WrongRevision"
-      else $o.phase end') || phase=Unknown
+    o=$(K get application "$1" -o json 2>/dev/null | jq -c '.status.operationState // {}') || o='{}'
+    phase=$(jq -r --arg rev "$2" --arg prev "$3" --argjson dry "$4" '
+      if .phase == null or (.startedAt // "") == $prev then "Pending"
+      elif (.operation.initiatedBy.username // "") != "deploy-freeze-first-deploy" or ((.operation.sync.dryRun // false) != $dry) then "Foreign"
+      elif .phase == "Succeeded" and (.syncResult.revision // "") != $rev then "WrongRevision"
+      else .phase end' <<<"$o")
     case "$phase" in
-      Succeeded) set_claim "$claim" succeeded; echo "$name: first deployment succeeded"; return 0 ;;
-      Failed|Error|WrongRevision)
-        set_claim "$claim" failed "operation $phase"
-        refuse "$name" "first deployment ended $phase; not retried"; return 1 ;;
+      Succeeded) echo "$o"; return 0 ;;
+      Failed|Error|WrongRevision|Foreign) echo "ended $phase"; return 1 ;;
     esac
     sleep "$FIRST_DEPLOY_POLL"; waited=$(( waited + FIRST_DEPLOY_POLL ))
   done
-  set_claim "$claim" uncertain "no result after ${FIRST_DEPLOY_TIMEOUT}s"
-  refuse "$name" "no result after ${FIRST_DEPLOY_TIMEOUT}s; not retried"
+  echo "had no result after ${FIRST_DEPLOY_TIMEOUT}s"; return 2
 }
 
 first_deploy() {
