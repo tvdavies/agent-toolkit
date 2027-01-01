@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { github, monitoring } from "./freeze-fixtures";
 import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -14,6 +15,7 @@ const exec = promisify(execFile);
 const stub = `#!/usr/bin/env bash
 echo "$*" >>"$FAKE_KLOG"
 case " $* " in
+${monitoring}
   *" config get-contexts "*) [ "\${FAKE_CTX_MISSING:-}" = 1 ] && exit 1; exit 0 ;;
   *" auth whoami "*)
     case "\${FAKE_WHOAMI:-ok}" in
@@ -52,10 +54,11 @@ async function run(env: Record<string, string>, args: string[] = ["status"]) {
     await exec("mkdir", ["-p", bin]);
     writeFileSync(path.join(bin, "kubectl"), stub);
     chmodSync(path.join(bin, "kubectl"), 0o755);
-    for (const [name, body] of [["systemd-run", systemdRun], ["systemctl", systemctl]] as const) {
+    for (const [name, body] of [["systemd-run", systemdRun], ["systemctl", systemctl], ["gh", github]] as const) {
       writeFileSync(path.join(bin, name), body);
       chmodSync(path.join(bin, name), 0o755);
     }
+    if (args[0] === "resume") writeFileSync(path.join(bin, "sleep"), "#!/bin/sh\nexit 0", { mode: 0o755 });
     writeFileSync(kubeconfig, "");
     const result = await exec("bash", [script, ...args, "--env", env.ENV ?? "production"], {
       env: {
@@ -69,6 +72,50 @@ async function run(env: Record<string, string>, args: string[] = ["status"]) {
 }
 
 describe("deploy-freeze", () => {
+  test("requires a readable production hold before writes, staging is independent", async () => {
+    for (const FAKE_HOLD of ["missing", "error"]) {
+      const r = await run({ FAKE_HOLD, FAKE_APPSET: "1" }, ["pause"]);
+      expect(r.code).toBe(1);
+      expect(r.log).not.toContain(" patch ");
+    }
+    const r = await run({ ENV: "staging", FAKE_HOLD: "error", FAKE_APPSET: "1" }, ["pause"]);
+    expect(r.code).toBe(0);
+    expect(r.log).not.toContain("bare-metal-loki-helm");
+  });
+
+  test("reports partial pause and preserves the original Loki policy across retries", async () => {
+    const patch = "patch application bare-metal-loki-helm";
+    const env = { FAKE_APPSET: "1" };
+    const failed = await run({ ...env, FAIL_PATCH: "yes" }, ["pause"]);
+    expect(failed.code).toBe(1);
+    expect(failed.log).toContain("patch applicationset");
+    const active = await run({ ...env, FAKE_LOKI: '{"operation":{"sync":{}}}' }, ["pause"]);
+    expect(active.stderr).toContain("sync in flight");
+    expect(active.log).not.toContain(patch);
+    for (const policy of [null, { enabled: false, prune: false }, { selfHeal: true }]) {
+      const metadata = { resourceVersion: "42" };
+      const app = { metadata, spec: { syncPolicy: { automated: policy } } };
+      const paused = await run({ ...env, FAKE_LOKI: JSON.stringify(app) }, ["pause"]);
+      expect(paused.code).toBe(0);
+      const line = paused.log.split("\n").find(l => l.includes(patch))!;
+      const held = JSON.parse(line.split(" -p ")[1]);
+      expect(held.metadata.resourceVersion).toBe("42");
+      expect(held.metadata.annotations["lleverage.ai/deploy-freeze-automated"]).toBe(JSON.stringify(policy));
+      expect(held.spec.syncPolicy.automated).toBeNull();
+      const FAKE_LOKI = JSON.stringify(held);
+      const retry = await run({ ...env, FAKE_LOKI }, ["pause"]);
+      expect(retry.code).toBe(0);
+      expect(retry.log).not.toContain(patch);
+      const resumed = await run({ FAKE_LOKI }, ["resume"]);
+      expect(resumed.code).toBe(0);
+      expect(resumed.stdout).toContain(`resume verified (automated=${JSON.stringify(policy)})`);
+      held.spec.syncPolicy.automated = { prune: true };
+      const drift = await run({ FAKE_LOKI: JSON.stringify(held) }, ["resume"]);
+      expect(drift.code).toBe(1);
+      expect(drift.log).not.toContain(" patch ");
+    }
+  }, 20000);
+
   test("uses Sal's OIDC kubeconfig and context, never the static admin kubeconfig", async () => {
     const r = await run({ ENV: "staging" });
     expect(r.code).toBe(0);
