@@ -1,7 +1,7 @@
 ---
 name: prod-health
 description: Check production or staging health against baseline, triage regressions and monitor rollout impact during unattended work.
-compatibility: Requires bash, jq, python3, curl, kubectl with kubelogin and Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default ~/.kube/sal-oidc.yaml; context LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc; never the static admin kubeconfig), psql, and gh. Optional credentials - CLAUDE_CH_USERNAME/CLAUDE_CH_PASSWORD (ClickHouse), POSTHOG_PERSONAL_API_KEY, a Sentry token in ~/.sentryclirc. Uses the workstream skill's followup.sh for Linear tickets.
+compatibility: Requires bash, jq, python3, curl, gcloud as the agent service account (lleverage-gcloud skill; the DB checks log in with Cloud SQL IAM auth), kubectl with kubelogin and Sal's Dex OIDC kubeconfig (LLEVERAGE_KUBECONFIG, default ~/.kube/sal-oidc.yaml; context LLEVERAGE_KUBE_CONTEXT, default lleverage-bm-<env>-oidc; never the static admin kubeconfig), psql, and gh. Optional credentials - CLAUDE_CH_USERNAME/CLAUDE_CH_PASSWORD (ClickHouse), POSTHOG_PERSONAL_API_KEY, a Sentry token in ~/.sentryclirc. Uses the workstream skill's followup.sh for Linear tickets.
 metadata:
   author: tvd
   version: 1.0.0

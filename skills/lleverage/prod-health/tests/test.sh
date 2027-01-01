@@ -660,6 +660,28 @@ allowed '.mode == "instant" and .window_s == 86400' \
   loki 'sum(count_over_time({namespace=~"org-.*", container="workflow-service"} |= "x" [24h]))'
 allowed '.mode == "range" and .step_s == 60' loki 'sum by (namespace) (count_over_time({namespace="app"} [5m]))' --range 6h
 
+# The DB checks log in as the agent service account's IAM user and never read a
+# service Secret.
+fakebin="$state/fakebin"; mkdir -p "$fakebin"
+printf '#!/bin/sh\n[ "$1 $2 $3" = "config get-value account" ] && echo "$FAKE_ACCT"\n' >"$fakebin/gcloud"; chmod +x "$fakebin/gcloud"
+iam_user() { PATH="$fakebin:$PATH" FAKE_ACCT="$1" bash -c ". '$lib/common.sh'; . '$lib/pgro.sh'; ph_pg_iam_user" 2>&1; }
+[ "$(iam_user sal-agent@lleverage.iam.gserviceaccount.com)" = "sal-agent@lleverage.iam" ] || fail "IAM user from the service account"
+out="$(iam_user tom@lleverage.ai)" && fail "a human gcloud account must fail"
+grep -q "not a service account" <<<"$out" || fail "a human gcloud account must be refused clearly"
+[ "$(PH_PG_IAM_USER=x@y.iam iam_user tom@lleverage.ai)" = "x@y.iam" ] || fail "PH_PG_IAM_USER overrides"
+# With no CLOUDSDK_CONFIG (a shell or runbook outside Sal's service), gcloud runs
+# with Sal's own gcloud setup when it exists; with one set, it's left alone.
+printf '#!/bin/sh\necho "$CLOUDSDK_CONFIG|$CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"\n' >"$fakebin/gcloud"
+gdir="$state/sal-gcloud"; mkdir -p "$gdir/config"; : >"$gdir/sal.json"
+ph_gc() { # ph_gc ENV-ARGS...: ph_gcloud under `env ENV-ARGS`
+  env "$@" PATH="$fakebin:$PATH" PH_GCLOUD_DIR="$gdir" bash -c ". '$lib/common.sh'; . '$lib/pgro.sh'; ph_gcloud x"
+}
+[ "$(ph_gc -u CLOUDSDK_CONFIG -u CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE)" = "$gdir/config|$gdir/sal.json" ] \
+  || fail "ph_gcloud falls back to Sal's gcloud setup when CLOUDSDK_CONFIG is unset"
+[ "$(ph_gc CLOUDSDK_CONFIG=/own CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=/own.json)" = "/own|/own.json" ] \
+  || fail "ph_gcloud keeps an environment that names a gcloud config"
+! grep -rn "service-secrets" "$lib" "$here/../scripts/checks" || fail "prod-health must not read service-secrets"
+
 # Tracing never prints credentials.
 trace="$(CLAUDE_CH_PASSWORD=sentinel-secret-123 bash -x -c ". '$lib/common.sh'; ph_secret CLAUDE_CH_PASSWORD >/dev/null; printf 'user = \"%s\"' \"\$(ph_secret CLAUDE_CH_PASSWORD)\" >/dev/null" 2>&1)"
 ! grep -q sentinel-secret-123 <<<"$trace" || fail "xtrace leaked a secret"

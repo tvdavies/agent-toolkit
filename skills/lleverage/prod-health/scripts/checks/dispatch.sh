@@ -3,9 +3,10 @@
 # in the window by failure code (api_execution_uncertain, LLE-14217), and
 # dispatches stuck pending/published or holding an expired lease.
 # Usage: dispatch.sh [--env production|staging] [--window 30m] [--end ISO] [--json] [--raw]
-# Access: port-forward of a session-service pod's cloud-sql-proxy sidecar, URL from
-# secret session-service/service-secrets (SESSION_DATABASE_URL), PGOPTIONS
-# default_transaction_read_only=on. The URL is never printed or written to disk.
+# Access: port-forward of a session-service pod's cloud-sql-proxy sidecar, logged in
+# with Cloud SQL IAM database auth as the agent service account (lib/pgro.sh), which
+# has SELECT on just the workflow_dispatches columns below. No service Secret is
+# read. PGOPTIONS default_transaction_read_only=on; the token is never printed.
 set -uo pipefail
 . "$(dirname "$0")/../lib/common.sh"
 . "$(dirname "$0")/../lib/pgro.sh"
@@ -20,7 +21,7 @@ sql="SELECT 'failed', coalesce(failure_code, '?'), environment, count(*), count(
      UNION ALL
      SELECT 'created', status::text, environment, count(*), count(DISTINCT organisation_id)
        FROM workflow_dispatches WHERE created_at > $S AND created_at <= $E GROUP BY 2, 3"
-rows="$(ph_pg_query session-service session-service-deployment SESSION_DATABASE_URL "$sql" 2>"$(ph_tmp)/pg.err")" \
+rows="$(ph_pg_query session-service session-service-deployment "$PH_SESSION_DB" "$sql" 2>"$(ph_tmp)/pg.err")" \
   || ph_bail "session DB query failed: $(head -c 200 "$(ph_tmp)/pg.err")"
 created=0
 while IFS=$'\t' read -r kind code envn n orgs; do
@@ -36,7 +37,7 @@ done <<<"$rows"
 ph_series dispatch.created "$created" "dispatches created" '{"rules":["drop"],"drop_hint":"low","drop_min_expected":60}'
 
 if [ "$PH_LIVE" = 1 ]; then
-  stuck="$(ph_pg_query session-service session-service-deployment SESSION_DATABASE_URL "
+  stuck="$(ph_pg_query session-service session-service-deployment "$PH_SESSION_DB" "
     SELECT status::text, count(*), min(created_at)::text FROM workflow_dispatches
      WHERE (status IN ('pending', 'published') AND created_at < now() - interval '10 minutes' AND created_at > now() - interval '2 days')
         OR (status = 'accepted' AND lease_expires_at < now() - interval '5 minutes')
